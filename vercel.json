@@ -5,14 +5,52 @@
     {
       "source": "/images/opt/(.*)",
       "headers": [
-        { "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" }
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
       ]
     },
     {
       "source": "/assets/(.*)",
       "headers": [
-        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
       ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/lighting",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/lighting/",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/cinematography",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/cinematography/",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/studio",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/studio/",
+      "destination": "/",
+      "permanent": true
     }
   ]
 }

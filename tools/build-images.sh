@@ -33,7 +33,7 @@ OUT=images/opt
 FORCE=${1:-}
 mkdir -p "$OUT"
 
-JPEG_Q=76      # visually transparent on dark photographic material
+JPEG_Q=76      # visually transparent on photographic material
 
 native_width() { sips -g pixelWidth "$1" | awk '/pixelWidth/{print $2}'; }
 
@@ -89,19 +89,15 @@ derive "$SRC/Image 3.png"  frame-03      0 1200 2000
 derive "$SRC/Image 4.png"  frame-04      0 1200 2000
 
 echo "== Lighting — 4:5 portraits and stage plates =="
+# TODO: add the grandMA3 console photo, Disguise / MA 3D screenshots and the
+# Vectorworks plot here once the originals are in images/, e.g.
+#   derive "$SRC/console.jpeg" crossroads-console 0 1200 2000
 derive "$SRC/0F1996B0-0F42-43E7-8F30-2877B13487C0.jpg" room-01 0  800 1179
 derive "$SRC/DB34BE0D-4994-4509-99BF-A980AA6D227B.jpg" room-02 0  800 1179
 # Note: IMG_3384/IMG_4113 carry an EXIF orientation flag that sips bakes in on resample,
 # so these need no explicit rotation — adding one double-rotates them.
 derive "$SRC/IMG_3384.jpeg" room-03 0 1200 2000
 derive "$SRC/IMG_4113.jpeg" room-04  0 1200 2000
-
-echo "== Homepage — the show plate =="
-# Worship set, violet beams + stained-glass wall. The whole homepage hero is built on
-# this frame: beam origins in assets/cue.css/index.html are placed in % of its 4:3 box.
-derive "$SRC/IMG_0893.jpeg" stage    0 1200 2000
-# Same room on a SmallHD/RED monitor — the homepage "pull back" section zooms out of it.
-derive "$SRC/IMG_6902.jpeg" monitor  0 1200 2000
 
 echo
 echo "total: $(du -sh "$OUT" | cut -f1) across $(ls "$OUT" | wc -l | tr -d ' ') files"

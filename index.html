@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Nolan Miller — Director of Photography &amp; Lighting Designer</title>
-<meta name="description" content="Nolan Miller is a director of photography and lighting designer in Cincinnati, Ohio. Short film, music video and branded work; concert, worship and live event lighting.">
-<meta name="theme-color" content="#000000">
+<title>Nolan Miller — Lighting Designer &amp; Programmer · Director of Photography</title>
+<meta name="description" content="Nolan Miller is a lighting designer and programmer and a director of photography in Cincinnati. Lighting for concerts, live music, and live events; cinematography for short film and music video.">
+<meta name="theme-color" content="#ffffff">
 <link rel="canonical" href="https://www.nolanmillermedia.com/">
 
 <link rel="icon" href="/images/favicon-32x32.png" sizes="32x32" type="image/png">
@@ -14,367 +14,491 @@
 
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://www.nolanmillermedia.com/">
-<meta property="og:title" content="Nolan Miller — Director of Photography &amp; Lighting Designer">
-<meta property="og:description" content="Cinematography and lighting design for film, concerts, church services and live events. Based in Cincinnati, Ohio.">
+<meta property="og:title" content="Nolan Miller — Lighting Designer &amp; Programmer · Director of Photography">
+<meta property="og:description" content="Lighting design and programming for concerts, live music, and live events, and cinematography for film. Cincinnati.">
 <meta property="og:image" content="https://www.nolanmillermedia.com/images/social-preview.png">
 <meta name="twitter:card" content="summary_large_image">
 
-<link rel="preload" as="image" href="/images/opt/stage-2000.jpg"
-      imagesrcset="/images/opt/stage-1200.jpg 1200w, /images/opt/stage-2000.jpg 2000w" imagesizes="max(100vw, 133vh)">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="/assets/site.css">
-<link rel="stylesheet" href="/assets/cue.css">
-<script>
-  document.documentElement.classList.add('js');
-  /* Restore the visitor's gel before first paint so the page never flashes the default. */
-  try { var g = localStorage.getItem('nmm-gel'); if (g) document.documentElement.dataset.gel = g; } catch (e) {}
-</script>
+<script>document.documentElement.classList.add('js');</script>
 </head>
 
-<body class="cue-page">
-<div class="blackout" aria-hidden="true"></div>
+<body>
 <a class="skip" href="#main">Skip to content</a>
 
-<nav class="nav">
-  <a class="nav-mark" href="/">Nolan Miller</a>
-  <ul class="nav-links">
-    <li><a href="/cinematography/">Cinematography</a></li>
-    <li><a href="/lighting/">Lighting</a></li>
-    <li class="nav-keep"><a href="#contact">Contact</a></li>
-  </ul>
-</nav>
+<div class="page">
 
-<main id="main">
+  <nav class="nav" aria-label="Site">
+    <ul>
+      <li><a href="#work" data-filter-link="lighting">Lighting</a></li>
+      <li><a href="#work" data-filter-link="film">Film</a></li>
+      <li><a href="#about">About</a></li>
+      <li><a href="#contact">Contact</a></li>
+    </ul>
+  </nav>
 
-  <!-- ======================================================================
-       THE SHOW
-       One photograph, run like a cue stack. Scrolling is the GO button:
-       Q0 house out (only the followspot) → Q1 haze & beams → Q2 full look →
-       Q3 through the lens (the frame closes to 2.39:1 and the camera rolls).
-       The pointer is the followspot. Without JS, this is simply the photo, lit.
-       ====================================================================== -->
-  <section class="show" id="show" aria-label="Introduction">
-    <div class="show-stage">
+  <header class="intro">
+    <h1 class="name">Nolan Miller</h1>
+    <p class="roles">Lighting Designer &amp; Programmer <span aria-hidden="true">·</span> Director of Photography <span aria-hidden="true">·</span> Cincinnati</p>
 
-      <!-- A 4:3 box sized to cover the viewport, so beam origins can be placed
-           in the photo's own coordinates and stay on the truss at any size. -->
-      <div class="show-plate" aria-hidden="true">
-        <img class="plate-dim" src="/images/opt/stage-2000.jpg"
-             srcset="/images/opt/stage-1200.jpg 1200w, /images/opt/stage-2000.jpg 2000w"
-             sizes="max(100vw, 133vh)" alt="" width="2000" height="1500" fetchpriority="high" decoding="async">
+    <p class="stats">80+ live shows <span aria-hidden="true">·</span> ~1,000 hours on grandMA <span aria-hidden="true">·</span> grandMA3 <span aria-hidden="true">·</span> Disguise <span aria-hidden="true">·</span> MA 3D</p>
 
-        <div class="plate-lit">
-          <img src="/images/opt/stage-2000.jpg"
-               srcset="/images/opt/stage-1200.jpg 1200w, /images/opt/stage-2000.jpg 2000w"
-               sizes="max(100vw, 133vh)" alt="" width="2000" height="1500" decoding="async">
-          <span class="gel-wash"></span>
+    <!-- TODO: lighting reel video ID — replace TODO_REEL_VIDEO_ID in the #reel article below (two places). -->
+    <a class="btn btn--primary" href="#reel" data-open="reel" aria-haspopup="dialog">
+      <span aria-hidden="true">▶</span> Watch lighting reel
+    </a>
+  </header>
+
+  <main id="main">
+
+    <!-- ====================================================================
+         WORK — filter tabs + grid. Each card opens the matching #slug
+         article below in an overlay. Order here is the "All" order.
+         data-tags: lighting, film (space-separated). data-film-order sets the
+         order used when the Film filter is active.
+         ==================================================================== -->
+    <section class="work" id="work" aria-labelledby="work-h">
+      <h2 class="sr" id="work-h">Work</h2>
+
+      <div class="filters" role="group" aria-label="Filter projects">
+        <button type="button" class="filter" data-filter="all" aria-pressed="true">All</button>
+        <button type="button" class="filter" data-filter="lighting" aria-pressed="false">Lighting</button>
+        <button type="button" class="filter" data-filter="film" aria-pressed="false">Film</button>
+      </div>
+
+      <ul class="grid" id="grid">
+
+        <!-- Lighting 1 — Bogart's (lead card: concert-style look) -->
+        <li class="card" data-tags="lighting">
+          <a class="card-link" href="#bogarts" data-open="bogarts" aria-haspopup="dialog">
+            <span class="card-media bw">
+              <!-- TODO: confirm this photo is from Bogart's (the old homepage paired it with Bogart's); swap in a Bogart's photo if not. -->
+              <img src="/images/opt/room-03-1200.jpg"
+                   srcset="/images/opt/room-03-1200.jpg 1200w, /images/opt/room-03-2000.jpg 2000w"
+                   sizes="(min-width: 1024px) 31vw, (min-width: 640px) 46vw, 92vw"
+                   alt="Solo performer on stage, lit by a single hard key through haze."
+                   width="1200" height="900" decoding="async">
+            </span>
+            <span class="card-title">Bogart's</span>
+            <span class="card-meta">Lighting Designer · 2024</span>
+          </a>
+        </li>
+
+        <!-- Lighting 2 — Crossroads / East Side -->
+        <li class="card" data-tags="lighting">
+          <a class="card-link" href="#crossroads" data-open="crossroads" aria-haspopup="dialog">
+            <span class="card-media bw">
+              <!-- TODO: photo of Nolan at the grandMA3 console (card thumbnail). Replace this placeholder <span> with an <img>, e.g. /images/opt/crossroads-console-1200.jpg -->
+              <span class="placeholder" role="img" aria-label="Photo coming soon: Nolan at the grandMA3 console">Photo coming soon</span>
+            </span>
+            <span class="card-title">Crossroads / East Side</span>
+            <span class="card-meta">Lighting Designer, Programmer &amp; Operator · 2024–present</span>
+          </a>
+        </li>
+
+        <!-- Lighting 3 — Northstar / Camp Chautauqua -->
+        <li class="card" data-tags="lighting">
+          <a class="card-link" href="#northstar" data-open="northstar" aria-haspopup="dialog">
+            <span class="card-media bw">
+              <img src="/images/opt/room-04-1200.jpg"
+                   srcset="/images/opt/room-04-1200.jpg 1200w, /images/opt/room-04-2000.jpg 2000w"
+                   sizes="(min-width: 1024px) 31vw, (min-width: 640px) 46vw, 92vw"
+                   alt="Red and white beams cutting through haze over a stage."
+                   width="1200" height="900" loading="lazy" decoding="async">
+            </span>
+            <span class="card-title">Northstar / Camp Chautauqua</span>
+            <span class="card-meta">Lighting Designer &amp; Programmer · 2025</span>
+          </a>
+        </li>
+
+        <!-- Lighting 4 + Film — Horsesitter -->
+        <li class="card" data-tags="lighting film" data-film-order="6">
+          <a class="card-link" href="#horsesitter" data-open="horsesitter" aria-haspopup="dialog">
+            <span class="card-media bw">
+              <img src="/images/opt/horsesitter-1200.jpg"
+                   srcset="/images/opt/horsesitter-1200.jpg 1200w, /images/opt/horsesitter-2000.jpg 2000w"
+                   sizes="(min-width: 1024px) 31vw, (min-width: 640px) 46vw, 92vw"
+                   alt="A four-piece band playing in a dorm room under pink and purple light."
+                   width="1200" height="675" loading="lazy" decoding="async">
+            </span>
+            <span class="card-title">Horsesitter | Tiny Dorm Concert</span>
+            <span class="card-meta">Director · 2025</span>
+          </a>
+        </li>
+
+        <!-- Lighting 5 — Previz & CAD -->
+        <li class="card" data-tags="lighting">
+          <a class="card-link" href="#previz" data-open="previz" aria-haspopup="dialog">
+            <span class="card-media bw">
+              <!-- TODO: card thumbnail for Previz & CAD (a Disguise or MA 3D screenshot). Replace this placeholder <span> with an <img>. -->
+              <span class="placeholder" role="img" aria-label="Image coming soon: previz screenshot">Image coming soon</span>
+            </span>
+            <span class="card-title">Previz &amp; CAD</span>
+            <!-- TODO: role and year for Previz & CAD -->
+            <span class="card-meta">Disguise · MA 3D · Vectorworks</span>
+          </a>
+        </li>
+
+        <!-- Film 1 — You See, UC Tonight! -->
+        <li class="card" data-tags="film" data-film-order="1">
+          <a class="card-link" href="#you-see-uc-tonight" data-open="you-see-uc-tonight" aria-haspopup="dialog">
+            <span class="card-media bw">
+              <img src="/images/opt/ysuc-still-1200.jpg"
+                   srcset="/images/opt/ysuc-still-1200.jpg 1200w, /images/opt/ysuc-still-2000.jpg 2000w"
+                   sizes="(min-width: 1024px) 31vw, (min-width: 640px) 46vw, 92vw"
+                   alt="A performer seated at a desk under blue practical light."
+                   width="1200" height="658" loading="lazy" decoding="async">
+            </span>
+            <span class="card-title">You See, UC Tonight!</span>
+            <span class="card-meta">Director of Photography / Editor · 2025</span>
+          </a>
+        </li>
+
+        <!-- Film 2 — Poolside Getaway -->
+        <li class="card" data-tags="film" data-film-order="2">
+          <a class="card-link" href="#poolside-getaway" data-open="poolside-getaway" aria-haspopup="dialog">
+            <span class="card-media bw">
+              <img src="/images/opt/poolside-1200.jpg"
+                   srcset="/images/opt/poolside-1200.jpg 1200w, /images/opt/poolside-2000.jpg 2000w"
+                   sizes="(min-width: 1024px) 31vw, (min-width: 640px) 46vw, 92vw"
+                   alt="Three people walking toward a backyard pool in daylight."
+                   width="1200" height="506" loading="lazy" decoding="async">
+            </span>
+            <span class="card-title">Poolside Getaway</span>
+            <span class="card-meta">Director of Photography · 2025</span>
+          </a>
+        </li>
+
+        <!-- Film 3 — Threshold -->
+        <li class="card" data-tags="film" data-film-order="3">
+          <a class="card-link" href="#threshold" data-open="threshold" aria-haspopup="dialog">
+            <span class="card-media bw">
+              <img src="/images/opt/threshold-1200.jpg"
+                   srcset="/images/opt/threshold-1200.jpg 1200w, /images/opt/threshold-2000.jpg 2000w"
+                   sizes="(min-width: 1024px) 31vw, (min-width: 640px) 46vw, 92vw"
+                   alt="A figure lit through a doorway, framed by foreground silhouettes."
+                   width="1200" height="675" loading="lazy" decoding="async">
+            </span>
+            <span class="card-title">Threshold</span>
+            <span class="card-meta">Director of Photography / Editor · 2025</span>
+          </a>
+        </li>
+
+        <!-- Film 4 — Dead Bent -->
+        <li class="card" data-tags="film" data-film-order="4">
+          <a class="card-link" href="#dead-bent" data-open="dead-bent" aria-haspopup="dialog">
+            <span class="card-media bw">
+              <img src="/images/opt/dead-bent-1200.jpg"
+                   srcset="/images/opt/dead-bent-1200.jpg 1200w, /images/opt/dead-bent-2000.jpg 2000w"
+                   sizes="(min-width: 1024px) 31vw, (min-width: 640px) 46vw, 92vw"
+                   alt="A figure seen through a partly open door in near darkness."
+                   width="1200" height="675" loading="lazy" decoding="async">
+            </span>
+            <span class="card-title">Dead Bent</span>
+            <span class="card-meta">Director · 2024</span>
+          </a>
+        </li>
+
+      </ul>
+    </section>
+
+    <!-- ====================================================================
+         PROJECT DETAILS
+         With JavaScript these are hidden and shown one at a time in the
+         overlay (the dialog at the bottom of the page). Without JavaScript
+         they render here as plain sections, and the card links jump to them.
+
+         Video blocks: <div class="video" data-yt="VIDEO_ID">. The iframe is
+         only created when the poster is clicked.
+         ==================================================================== -->
+    <div class="details" id="details">
+      <h2 class="details-h">Project details</h2>
+
+      <!-- Reel ---------------------------------------------------------- -->
+      <article class="project" id="reel" aria-labelledby="reel-title">
+        <!-- TODO: lighting reel — replace TODO_REEL_VIDEO_ID with the YouTube video ID (data-yt and href). -->
+        <div class="video" data-yt="TODO_REEL_VIDEO_ID" data-title="Lighting reel">
+          <a class="video-poster bw" href="https://www.youtube.com/watch?v=TODO_REEL_VIDEO_ID" target="_blank" rel="noopener">
+            <img src="/images/opt/room-03-1200.jpg"
+                 srcset="/images/opt/room-03-1200.jpg 1200w, /images/opt/room-03-2000.jpg 2000w"
+                 sizes="(min-width: 1100px) 1000px, 100vw" alt="" width="1200" height="900" loading="lazy" decoding="async">
+            <span class="video-play"><span aria-hidden="true">▶</span> Play lighting reel</span>
+          </a>
         </div>
+        <h2 class="project-title" id="reel-title">Lighting reel</h2>
+      </article>
 
-        <svg class="beams" viewBox="0 0 1000 750" preserveAspectRatio="none" focusable="false">
-          <defs>
-            <linearGradient id="beam-fall" x1="0" y1="1" x2="0" y2="0">
-              <stop class="beam-stop" offset="0"   stop-opacity=".95"/>
-              <stop class="beam-stop" offset=".35" stop-opacity=".35"/>
-              <stop class="beam-stop" offset="1"   stop-opacity="0"/>
-            </linearGradient>
-          </defs>
-          <!-- --ox/--oy: fixture position on the truss, in viewBox units. --a: resting pan. -->
-          <g class="beam" style="--ox:440px;--oy:350px;--a:-64deg;--d:9s;--dl:-1s"><polygon points="440,350 428,-500 452,-500"/></g>
-          <g class="beam" style="--ox:468px;--oy:362px;--a:-47deg;--d:7.5s;--dl:-3s"><polygon points="468,362 456,-500 480,-500"/></g>
-          <g class="beam" style="--ox:494px;--oy:352px;--a:-26deg;--d:11s;--dl:-5s"><polygon points="494,352 482,-500 506,-500"/></g>
-          <g class="beam" style="--ox:520px;--oy:368px;--a:-8deg;--d:8s;--dl:-2s"><polygon points="520,368 508,-500 532,-500"/></g>
-          <g class="beam" style="--ox:548px;--oy:356px;--a:12deg;--d:10s;--dl:-6s"><polygon points="548,356 536,-500 560,-500"/></g>
-          <g class="beam" style="--ox:574px;--oy:366px;--a:31deg;--d:7s;--dl:-4s"><polygon points="574,366 562,-500 586,-500"/></g>
-          <g class="beam" style="--ox:600px;--oy:352px;--a:49deg;--d:9.5s;--dl:-7s"><polygon points="600,352 588,-500 612,-500"/></g>
-          <g class="beam" style="--ox:626px;--oy:346px;--a:66deg;--d:8.5s;--dl:-2.5s"><polygon points="626,346 614,-500 638,-500"/></g>
-        </svg>
+      <!-- Bogart's ------------------------------------------------------ -->
+      <article class="project" id="bogarts" aria-labelledby="bogarts-title">
+        <!-- TODO: Bogart's video. Replace this .lead figure with a video block:
+             <div class="video" data-yt="VIDEO_ID" data-title="Bogart's"> … (copy the markup from #reel) -->
+        <figure class="lead bw">
+          <img src="/images/opt/room-03-1200.jpg"
+               srcset="/images/opt/room-03-1200.jpg 1200w, /images/opt/room-03-2000.jpg 2000w"
+               sizes="(min-width: 1100px) 1000px, 100vw"
+               alt="Solo performer on stage, lit by a single hard key through haze."
+               width="1200" height="900" loading="lazy" decoding="async">
+          <figcaption>Single hard key, heavy haze</figcaption>
+        </figure>
+        <h2 class="project-title" id="bogarts-title">Bogart's</h2>
+        <dl class="facts">
+          <div><dt>Role</dt><dd>Lighting Designer</dd></div>
+          <div><dt>Year</dt><dd>2024</dd></div>
+          <div><dt>Console</dt><dd>grandMA3</dd></div>
+        </dl>
+        <p class="desc">A Christmas concert, fully busked on grandMA3.</p>
+        <!-- TODO: 1–3 more Bogart's stills (<figure class="bw"><img …><figcaption>look only</figcaption></figure>) -->
+      </article>
 
-        <span class="haze"></span>
-      </div>
+      <!-- Crossroads / East Side ---------------------------------------- -->
+      <article class="project" id="crossroads" aria-labelledby="crossroads-title">
+        <!-- TODO: Crossroads / East Side video. Replace this placeholder with a video block (copy the markup from #reel). -->
+        <div class="lead bw">
+          <span class="placeholder" role="img" aria-label="Video coming soon">Video coming soon</span>
+        </div>
+        <h2 class="project-title" id="crossroads-title">Crossroads / East Side</h2>
+        <dl class="facts">
+          <div><dt>Role</dt><dd>Lighting Designer, Programmer &amp; Operator</dd></div>
+          <div><dt>Year</dt><dd>2024–present</dd></div>
+          <div><dt>Console</dt><dd>grandMA3 / grandMA2</dd></div>
+        </dl>
+        <p class="desc">Weekly live music production with a full band, timecode, Resolume, ProVideoPlayer, EPIX strips; Martin and Chauvet fixtures.</p>
+        <div class="stills">
+          <figure class="bw">
+            <!-- TODO: photo of Nolan at the grandMA3 console. Replace this placeholder <span> with an <img>. -->
+            <span class="placeholder" role="img" aria-label="Photo coming soon: Nolan at the grandMA3 console">Photo coming soon</span>
+            <figcaption>At the grandMA3</figcaption>
+          </figure>
+          <figure class="bw">
+            <img src="/images/opt/room-02-800.jpg"
+                 srcset="/images/opt/room-02-800.jpg 800w, /images/opt/room-02-1179.jpg 1179w"
+                 sizes="(min-width: 700px) 480px, 100vw"
+                 alt="Vocalist crossing a reflective stage as blue beams and truss fixtures fill the air above."
+                 width="1179" height="1461" loading="lazy" decoding="async">
+            <figcaption>Truss wash, vocalist</figcaption>
+          </figure>
+          <figure class="bw">
+            <!-- TODO: confirm this photo is from Crossroads / East Side (same rig as the one above). -->
+            <img src="/images/opt/room-01-800.jpg"
+                 srcset="/images/opt/room-01-800.jpg 800w, /images/opt/room-01-1179.jpg 1179w"
+                 sizes="(min-width: 700px) 480px, 100vw"
+                 alt="Band on stage under blue and lavender beams, audience in silhouette."
+                 width="1179" height="1461" loading="lazy" decoding="async">
+            <figcaption>Blue and lavender beams, full band</figcaption>
+          </figure>
+        </div>
+      </article>
 
-      <div class="letterbox letterbox--top" aria-hidden="true"></div>
-      <div class="letterbox letterbox--bottom" aria-hidden="true"></div>
+      <!-- Northstar / Camp Chautauqua ----------------------------------- -->
+      <article class="project" id="northstar" aria-labelledby="northstar-title">
+        <!-- TODO: Northstar / Camp Chautauqua video. Replace this .lead figure with a video block (copy the markup from #reel). -->
+        <figure class="lead bw">
+          <img src="/images/opt/room-04-1200.jpg"
+               srcset="/images/opt/room-04-1200.jpg 1200w, /images/opt/room-04-2000.jpg 2000w"
+               sizes="(min-width: 1100px) 1000px, 100vw"
+               alt="Red and white beams cutting through haze over a stage."
+               width="1200" height="900" loading="lazy" decoding="async">
+          <figcaption>Red and white beams, haze</figcaption>
+        </figure>
+        <h2 class="project-title" id="northstar-title">Northstar / Camp Chautauqua</h2>
+        <dl class="facts">
+          <div><dt>Role</dt><dd>Lighting Designer &amp; Programmer</dd></div>
+          <div><dt>Year</dt><dd>2025</dd></div>
+          <div><dt>Console</dt><dd>grandMA2</dd></div>
+        </dl>
+        <p class="desc">Lighting design and programming for a retreat at Camp Chautauqua.</p>
+        <!-- TODO: 1–3 more Northstar stills -->
+      </article>
 
-      <div class="framelines" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <!-- Horsesitter ---------------------------------------------------- -->
+      <article class="project" id="horsesitter" aria-labelledby="horsesitter-title">
+        <div class="video" data-yt="xXmFoCNyP7I" data-title="Horsesitter | Tiny Dorm Concert">
+          <a class="video-poster bw" href="https://www.youtube.com/watch?v=xXmFoCNyP7I" target="_blank" rel="noopener">
+            <img src="/images/opt/horsesitter-1200.jpg"
+                 srcset="/images/opt/horsesitter-1200.jpg 1200w, /images/opt/horsesitter-2000.jpg 2000w"
+                 sizes="(min-width: 1100px) 1000px, 100vw" alt="" width="1200" height="675" loading="lazy" decoding="async">
+            <span class="video-play"><span aria-hidden="true">▶</span> Play video <span class="video-len">5:17</span></span>
+          </a>
+        </div>
+        <h2 class="project-title" id="horsesitter-title">Horsesitter | Tiny Dorm Concert</h2>
+        <dl class="facts">
+          <!-- TODO: if you also lit this, add your lighting credit to the role (currently only "Director" is on record). -->
+          <div><dt>Role</dt><dd>Director</dd></div>
+          <div><dt>Year</dt><dd>2025</dd></div>
+          <!-- TODO: camera / lighting gear for Horsesitter -->
+        </dl>
+        <p class="desc">Music video: the band Horsesitter playing live in a dorm room.</p>
+        <!-- TODO: 2–4 Horsesitter stills -->
+      </article>
 
-      <!-- Monitor overlay: half lighting console, half camera monitor. -->
-      <div class="hud hud--tl mono mono--lit" aria-hidden="true">
-        <span class="rec"><i></i>Rec</span>
-        <span>Q<b data-cue-no>0</b></span>
-        <span class="hud-dim" data-cue-label>Lights down</span>
-      </div>
-      <div class="hud hud--tr mono mono--lit" aria-hidden="true">
-        <span class="hud-dim">TC</span> <span data-tc>00:00:00:00</span>
-      </div>
-      <div class="hud hud--br mono" aria-hidden="true">
-        <span>5500K</span><span>ISO 800</span><span>180&deg;</span><span>59.94</span><span>INT <b class="mono--lit" data-int>000</b>%</span>
-      </div>
+      <!-- Previz & CAD --------------------------------------------------- -->
+      <article class="project" id="previz" aria-labelledby="previz-title">
+        <!-- TODO: optional previz walkthrough video. Replace this placeholder with a video block, or with a screenshot. -->
+        <div class="lead bw">
+          <span class="placeholder" role="img" aria-label="Image coming soon">Image coming soon</span>
+        </div>
+        <h2 class="project-title" id="previz-title">Previz &amp; CAD</h2>
+        <dl class="facts">
+          <!-- TODO: role and year for Previz & CAD -->
+          <div><dt>Software</dt><dd>Disguise · MA 3D · Vectorworks</dd></div>
+        </dl>
+        <!-- TODO: one-line description of the previz/CAD work (which show or venue it was for). -->
+        <p class="desc">Pre-visualization in Disguise and MA 3D, and a light plot drafted in Vectorworks.</p>
+        <div class="stills">
+          <figure class="bw">
+            <!-- TODO: Disguise screenshot -->
+            <span class="placeholder" role="img" aria-label="Image coming soon: Disguise screenshot">Disguise screenshot</span>
+            <figcaption>Disguise</figcaption>
+          </figure>
+          <figure class="bw">
+            <!-- TODO: MA 3D screenshot -->
+            <span class="placeholder" role="img" aria-label="Image coming soon: MA 3D screenshot">MA 3D screenshot</span>
+            <figcaption>MA 3D</figcaption>
+          </figure>
+          <figure class="bw">
+            <!-- TODO: Vectorworks light plot (export as JPG/PNG) -->
+            <span class="placeholder" role="img" aria-label="Image coming soon: Vectorworks light plot">Vectorworks light plot</span>
+            <figcaption>Light plot, Vectorworks</figcaption>
+          </figure>
+        </div>
+      </article>
 
-      <h1 class="show-title display">
-        <span class="ln">Nolan</span>
-        <span class="ln">Miller</span>
-        <span class="show-role mono mono--lit">Director of Photography <span aria-hidden="true">/</span> Lighting Designer <span aria-hidden="true">/</span> Cincinnati</span>
-      </h1>
+      <!-- You See, UC Tonight! ------------------------------------------ -->
+      <article class="project" id="you-see-uc-tonight" aria-labelledby="ysuc-title">
+        <div class="video" data-yt="8LwlV5GjqX0" data-title="You See, UC Tonight!">
+          <a class="video-poster bw" href="https://www.youtube.com/watch?v=8LwlV5GjqX0" target="_blank" rel="noopener">
+            <img src="/images/opt/ysuc-still-1200.jpg"
+                 srcset="/images/opt/ysuc-still-1200.jpg 1200w, /images/opt/ysuc-still-2000.jpg 2000w"
+                 sizes="(min-width: 1100px) 1000px, 100vw" alt="" width="1200" height="658" loading="lazy" decoding="async">
+            <span class="video-play"><span aria-hidden="true">▶</span> Play video <span class="video-len">25:46</span></span>
+          </a>
+        </div>
+        <h2 class="project-title" id="ysuc-title">You See, UC Tonight!</h2>
+        <dl class="facts">
+          <div><dt>Role</dt><dd>Director of Photography / Editor</dd></div>
+          <div><dt>Year</dt><dd>2025</dd></div>
+          <!-- TODO: camera / gear for You See, UC Tonight! -->
+        </dl>
+        <p class="desc">A mockumentary in the style of a late-night show.</p>
+        <div class="stills">
+          <figure class="bw">
+            <img src="/images/opt/ysuc-wide-1200.jpg"
+                 srcset="/images/opt/ysuc-wide-1200.jpg 1200w, /images/opt/ysuc-wide-2000.jpg 2000w"
+                 sizes="(min-width: 700px) 480px, 100vw"
+                 alt="A performer in a suit seated at a desk beside a black desk lamp, in cool daylight."
+                 width="1200" height="658" loading="lazy" decoding="async">
+            <figcaption>Cool daylight, desk lamp practical</figcaption>
+          </figure>
+          <!-- TODO: 1–2 more You See, UC Tonight! stills -->
+        </div>
+      </article>
 
-      <ol class="cues" aria-label="Cue stack">
-        <li class="cue" data-q="0">
-          <p class="mono">Q0 — Lights down</p>
-          <p class="cue-line">Lighting design and cinematography for live events and film.</p>
-          <p class="cue-hint mono"><span class="hint-fine">Move your mouse to aim the light</span><span class="hint-touch">Drag to aim the light</span> &nbsp;·&nbsp; Scroll to continue</p>
-        </li>
-        <li class="cue" data-q="1">
-          <p class="mono">Q1 — Beams</p>
-          <p class="cue-line">I design, program and run lighting for concerts, church services and live events.</p>
-        </li>
-        <li class="cue" data-q="2">
-          <p class="mono">Q2 — Full stage</p>
-          <p class="cue-line">Every look is built for the people in the room.</p>
-        </li>
-        <li class="cue" data-q="3">
-          <p class="mono">Q3 — On camera</p>
-          <p class="cue-line">And it has to look just as good on camera.</p>
-        </li>
-      </ol>
+      <!-- Poolside Getaway ---------------------------------------------- -->
+      <article class="project" id="poolside-getaway" aria-labelledby="poolside-title">
+        <div class="video" data-yt="VwbERRhX_No" data-title="Poolside Getaway">
+          <a class="video-poster bw" href="https://www.youtube.com/watch?v=VwbERRhX_No" target="_blank" rel="noopener">
+            <img src="/images/opt/poolside-1200.jpg"
+                 srcset="/images/opt/poolside-1200.jpg 1200w, /images/opt/poolside-2000.jpg 2000w"
+                 sizes="(min-width: 1100px) 1000px, 100vw" alt="" width="1200" height="506" loading="lazy" decoding="async">
+            <span class="video-play"><span aria-hidden="true">▶</span> Play video <span class="video-len">6:08</span></span>
+          </a>
+        </div>
+        <h2 class="project-title" id="poolside-title">Poolside Getaway</h2>
+        <dl class="facts">
+          <div><dt>Role</dt><dd>Director of Photography</dd></div>
+          <div><dt>Year</dt><dd>2025</dd></div>
+          <!-- TODO: camera / gear for Poolside Getaway -->
+        </dl>
+        <p class="desc">A musical made for a 72-hour film challenge.</p>
+        <!-- TODO: 2–4 Poolside Getaway stills (images/opt/frame-01 looks like it may be from this film — confirm before using) -->
+      </article>
 
-      <!-- Gel picker: real gel numbers. The colour lands in the followspot and the beams,
-           and follows the visitor through the rest of the page. -->
-      <fieldset class="gels">
-        <legend class="mono">Gel <b class="mono--lit" data-gel-name>N/C</b></legend>
-        <label class="gel" style="--c:#ffffff"><input type="radio" name="gel" value="nc"><span class="sr">No colour</span></label>
-        <label class="gel" style="--c:#3d2bff"><input type="radio" name="gel" value="l181"><span class="sr">L181 Congo</span></label>
-        <label class="gel" style="--c:#b14bff"><input type="radio" name="gel" value="l707"><span class="sr">L707 Violet</span></label>
-        <label class="gel" style="--c:#ff1f3d"><input type="radio" name="gel" value="l106"><span class="sr">L106 Red</span></label>
-        <label class="gel" style="--c:#00c4c4"><input type="radio" name="gel" value="l115"><span class="sr">L115 Peacock</span></label>
-        <label class="gel" style="--c:#ff9a3c"><input type="radio" name="gel" value="l204"><span class="sr">L204 CTO</span></label>
-      </fieldset>
+      <!-- Threshold ------------------------------------------------------ -->
+      <article class="project" id="threshold" aria-labelledby="threshold-title">
+        <!-- TODO: Threshold video ID — replace TODO_THRESHOLD_VIDEO_ID (data-yt and href). -->
+        <div class="video" data-yt="TODO_THRESHOLD_VIDEO_ID" data-title="Threshold">
+          <a class="video-poster bw" href="https://www.youtube.com/watch?v=TODO_THRESHOLD_VIDEO_ID" target="_blank" rel="noopener">
+            <img src="/images/opt/threshold-1200.jpg"
+                 srcset="/images/opt/threshold-1200.jpg 1200w, /images/opt/threshold-2000.jpg 2000w"
+                 sizes="(min-width: 1100px) 1000px, 100vw" alt="" width="1200" height="675" loading="lazy" decoding="async">
+            <span class="video-play"><span aria-hidden="true">▶</span> Play video <span class="video-len">12:31</span></span>
+          </a>
+        </div>
+        <h2 class="project-title" id="threshold-title">Threshold</h2>
+        <dl class="facts">
+          <div><dt>Role</dt><dd>Director of Photography / Editor</dd></div>
+          <div><dt>Year</dt><dd>2025</dd></div>
+          <!-- TODO: camera / gear for Threshold -->
+        </dl>
+        <p class="desc">A short drama.</p>
+        <!-- TODO: 2–4 Threshold stills -->
+      </article>
 
+      <!-- Dead Bent ------------------------------------------------------ -->
+      <article class="project" id="dead-bent" aria-labelledby="dead-bent-title">
+        <div class="video" data-yt="4_MYsiE-mr0" data-title="Dead Bent">
+          <a class="video-poster bw" href="https://www.youtube.com/watch?v=4_MYsiE-mr0" target="_blank" rel="noopener">
+            <img src="/images/opt/dead-bent-1200.jpg"
+                 srcset="/images/opt/dead-bent-1200.jpg 1200w, /images/opt/dead-bent-2000.jpg 2000w"
+                 sizes="(min-width: 1100px) 1000px, 100vw" alt="" width="1200" height="675" loading="lazy" decoding="async">
+            <span class="video-play"><span aria-hidden="true">▶</span> Play video <span class="video-len">4:38</span></span>
+          </a>
+        </div>
+        <h2 class="project-title" id="dead-bent-title">Dead Bent</h2>
+        <dl class="facts">
+          <div><dt>Role</dt><dd>Director</dd></div>
+          <div><dt>Year</dt><dd>2024</dd></div>
+          <!-- TODO: camera / gear for Dead Bent -->
+        </dl>
+        <p class="desc">A short drama / thriller.</p>
+        <!-- TODO: 2–4 Dead Bent stills -->
+      </article>
     </div>
-  </section>
 
-  <!-- ======================================================================
-       PULL BACK — the same room on a camera monitor. Scroll starts tight on
-       the stage and pulls out until the monitor's own overlay is in frame.
-       ====================================================================== -->
-  <section class="monitor" aria-labelledby="mon-h">
-    <div class="monitor-stage">
-      <div class="monitor-plate">
-        <img src="/images/opt/monitor-2000.jpg"
-             srcset="/images/opt/monitor-1200.jpg 1200w, /images/opt/monitor-2000.jpg 2000w"
-             sizes="max(100vw, 133vh)"
-             alt="A SmallHD monitor showing a RED camera feed of an empty worship room: a stained-glass video wall, haze beams and banks of lights, recording 6K at 59.94 fps."
-             width="2000" height="1500" loading="lazy" decoding="async">
-      </div>
-      <div class="monitor-copy">
-        <p class="eyebrow mono">Q4 — On camera</p>
-        <h2 class="display d-lg" id="mon-h">Built for the room.<br><em>Ready for camera.</em></h2>
-        <p class="lede">I light for the live audience and the camera at the same time, so a service or
-          show looks <strong>as good on screen</strong> as it does in person.</p>
-      </div>
-    </div>
-  </section>
+    <!-- ABOUT ============================================================ -->
+    <section class="about" id="about" aria-labelledby="about-h">
+      <h2 id="about-h">About</h2>
+      <p>I design, program and run lighting for concerts, live music, and live events, and I also work as a director of photography. Working in both lets me plan a look for the room and the camera together. I study marketing at the University of Cincinnati, with a minor in media production.</p>
+    </section>
 
-  <!-- ======================================================================
-       CHANNELS — the two disciplines as console channel strips.
-       ====================================================================== -->
-  <section class="channels" aria-label="Disciplines">
-    <header class="sect-head shell">
-      <p class="eyebrow mono reveal">Services</p>
-      <h2 class="display d-lg reveal reveal-1">What<br><em>I do</em></h2>
-    </header>
+    <!-- CONTACT ========================================================== -->
+    <section class="contact" id="contact" aria-labelledby="contact-h">
+      <h2 id="contact-h">Contact</h2>
+      <p><a class="contact-mail" href="mailto:nolan.miller126@gmail.com">nolan.miller126@gmail.com</a></p>
+      <ul class="social">
+        <li><a href="https://www.youtube.com/@nolanmiller186" target="_blank" rel="noopener">YouTube <span class="handle">@nolanmiller186</span></a></li>
+        <li><a href="https://www.instagram.com/visualsbynolan" target="_blank" rel="noopener">Instagram <span class="handle">@visualsbynolan</span></a></li>
+        <li><a href="https://www.linkedin.com/in/nolancm" target="_blank" rel="noopener">LinkedIn <span class="handle">/in/nolancm</span></a></li>
+      </ul>
+    </section>
 
-    <div class="strips">
-      <a class="strip" href="/cinematography/">
-        <span class="strip-plate plate" aria-hidden="true">
-          <img src="/images/opt/ysuc-still-1200.jpg"
-               srcset="/images/opt/ysuc-still-1200.jpg 1200w, /images/opt/ysuc-still-2000.jpg 2000w"
-               sizes="(max-width: 860px) 100vw, 50vw" alt="" width="1200" height="658" loading="lazy" decoding="async">
-        </span>
-        <span class="strip-ch mono mono--lit">CH 01</span>
-        <span class="strip-fader" aria-hidden="true"><i></i></span>
-        <span class="strip-body">
-          <span class="strip-kicker mono">Film &amp; video</span>
-          <span class="display d-lg strip-title">Cinema&shy;tography</span>
-          <span class="strip-sub">Director of photography for short film, music video and branded work.</span>
-          <span class="strip-go mono mono--lit">View work <span aria-hidden="true">&rarr;</span></span>
-        </span>
-      </a>
+  </main>
 
-      <a class="strip" href="/lighting/">
-        <span class="strip-plate plate" aria-hidden="true">
-          <img src="/images/opt/room-01-800.jpg"
-               srcset="/images/opt/room-01-800.jpg 800w, /images/opt/room-01-1179.jpg 1179w"
-               sizes="(max-width: 860px) 100vw, 50vw" alt="" width="1179" height="1461" loading="lazy" decoding="async">
-        </span>
-        <span class="strip-ch mono mono--lit">CH 02</span>
-        <span class="strip-fader" aria-hidden="true"><i></i></span>
-        <span class="strip-body">
-          <span class="strip-kicker mono">Live events</span>
-          <span class="display d-lg strip-title">Lighting Design</span>
-          <span class="strip-sub">Design, programming and operation for concerts, worship and live events.</span>
-          <span class="strip-go mono mono--lit">View work <span aria-hidden="true">&rarr;</span></span>
-        </span>
-      </a>
-    </div>
-  </section>
-
-  <!-- ======================================================================
-       SHOT LIST — cinematography, as rows. A still follows the cursor.
-       ====================================================================== -->
-  <section class="list shell" aria-labelledby="shots-h">
-    <div class="list-head">
-      <p class="eyebrow mono reveal">Cinematography</p>
-      <h2 class="display d-lg reveal reveal-1" id="shots-h">Recent<br>projects</h2>
-      <a class="list-all mono mono--lit reveal reveal-2" href="/cinematography/">View all cinematography &rarr;</a>
-    </div>
-
-    <ul class="rows" data-preview>
-      <li><a class="row" href="https://www.youtube.com/watch?v=8LwlV5GjqX0" target="_blank" rel="noopener" data-still="/images/opt/ysuc-still-1200.jpg">
-        <span class="row-no mono">S01</span>
-        <img class="row-thumb" src="/images/opt/ysuc-still-1200.jpg" alt="" width="1200" height="658" loading="lazy" decoding="async">
-        <span class="row-title display d-md">You See, UC Tonight!</span>
-        <span class="row-meta mono">DP / Editor · 2025</span>
-        <span class="row-len mono">25:46 ↗</span>
-      </a></li>
-      <li><a class="row" href="https://youtu.be/VwbERRhX_No" target="_blank" rel="noopener" data-still="/images/opt/poolside-1200.jpg">
-        <span class="row-no mono">S02</span>
-        <img class="row-thumb" src="/images/opt/poolside-1200.jpg" alt="" width="1200" height="506" loading="lazy" decoding="async">
-        <span class="row-title display d-md">Poolside Getaway</span>
-        <span class="row-meta mono">DP · 2025</span>
-        <span class="row-len mono">06:08 ↗</span>
-      </a></li>
-      <li><a class="row" href="/cinematography/" data-still="/images/opt/threshold-1200.jpg">
-        <span class="row-no mono">S03</span>
-        <img class="row-thumb" src="/images/opt/threshold-1200.jpg" alt="" width="1200" height="675" loading="lazy" decoding="async">
-        <span class="row-title display d-md">Threshold</span>
-        <span class="row-meta mono">DP / Editor · 2025</span>
-        <span class="row-len mono">12:31</span>
-      </a></li>
-      <li><a class="row" href="https://www.youtube.com/watch?v=4_MYsiE-mr0" target="_blank" rel="noopener" data-still="/images/opt/dead-bent-1200.jpg">
-        <span class="row-no mono">S04</span>
-        <img class="row-thumb" src="/images/opt/dead-bent-1200.jpg" alt="" width="1200" height="675" loading="lazy" decoding="async">
-        <span class="row-title display d-md">Dead Bent</span>
-        <span class="row-meta mono">Director · 2024</span>
-        <span class="row-len mono">04:38 ↗</span>
-      </a></li>
-      <li><a class="row" href="https://www.youtube.com/watch?v=xXmFoCNyP7I" target="_blank" rel="noopener" data-still="/images/opt/horsesitter-1200.jpg">
-        <span class="row-no mono">S05</span>
-        <img class="row-thumb" src="/images/opt/horsesitter-1200.jpg" alt="" width="1200" height="675" loading="lazy" decoding="async">
-        <span class="row-title display d-md">Horsesitter | Tiny Dorm Concert</span>
-        <span class="row-meta mono">Director · 2025</span>
-        <span class="row-len mono">05:17 ↗</span>
-      </a></li>
+  <footer class="footer">
+    <p>&copy; <span data-year>2026</span> Nolan Miller</p>
+    <ul>
+      <li><a href="#work" data-filter-link="lighting">Lighting</a></li>
+      <li><a href="#work" data-filter-link="film">Film</a></li>
+      <li><a href="#about">About</a></li>
+      <li><a href="#contact">Contact</a></li>
     </ul>
-  </section>
+  </footer>
 
-  <!-- ======================================================================
-       CUE LIST — lighting credits, set like a console's cue sheet.
-       ====================================================================== -->
-  <section class="list shell" aria-labelledby="cues-h">
-    <div class="list-head">
-      <p class="eyebrow mono reveal">Lighting</p>
-      <h2 class="display d-lg reveal reveal-1" id="cues-h">Recent<br>venues</h2>
-      <a class="list-all mono mono--lit reveal reveal-2" href="/lighting/">View all lighting &rarr;</a>
-    </div>
+</div>
 
-    <ul class="rows" data-preview>
-      <li><a class="row" href="/lighting/" data-still="/images/opt/room-02-1179.jpg">
-        <span class="row-no mono">Q1</span>
-        <img class="row-thumb" src="/images/opt/room-02-800.jpg" alt="" width="1179" height="1461" loading="lazy" decoding="async">
-        <span class="row-title display d-md">Crossroads Church / East Side</span>
-        <span class="row-meta mono">LD &amp; Operator · GrandMA2</span>
-        <span class="row-len mono">2024–26</span>
-      </a></li>
-      <li><a class="row" href="/lighting/" data-still="/images/opt/room-03-1200.jpg">
-        <span class="row-no mono">Q2</span>
-        <img class="row-thumb" src="/images/opt/room-03-1200.jpg" alt="" width="1200" height="900" loading="lazy" decoding="async">
-        <span class="row-title display d-md">Bogart's</span>
-        <span class="row-meta mono">LD · GrandMA3, busked</span>
-        <span class="row-len mono">2024</span>
-      </a></li>
-      <li><a class="row" href="/lighting/" data-still="/images/opt/room-04-1200.jpg">
-        <span class="row-no mono">Q3</span>
-        <img class="row-thumb" src="/images/opt/room-04-1200.jpg" alt="" width="1200" height="900" loading="lazy" decoding="async">
-        <span class="row-title display d-md">Northstar Church / Camp Chautauqua</span>
-        <span class="row-meta mono">LD &amp; Programmer · GrandMA2</span>
-        <span class="row-len mono">2025</span>
-      </a></li>
-    </ul>
-  </section>
-
-  <!-- Floating still for the two lists (fine pointers only). -->
-  <div class="peek" aria-hidden="true"><img alt=""></div>
-
-  <!-- ======================================================================
-       ABOUT
-       ====================================================================== -->
-  <section class="about shell" id="about">
-    <div>
-      <p class="eyebrow mono reveal">About</p>
-      <h2 class="display d-lg reveal reveal-1">About<br>me</h2>
-    </div>
-    <div class="about-body reveal reveal-2">
-      <p>I'm Nolan Miller — a director of photography and lighting designer based in Cincinnati, Ohio.</p>
-      <p>I'm currently studying at the University of Cincinnati. I shoot short films, music videos
-         and branded content, and I design, program and operate lighting for concerts, worship
-         services and live events.</p>
-      <p>Working in both lighting and camera means I know how a look will read in person and on
-         screen, and I can plan for both from the start.</p>
-    </div>
-  </section>
-
-  <!-- ======================================================================
-       CONTACT — the last cue. Standby… GO.
-       ====================================================================== -->
-  <section class="finale" id="contact">
-    <div class="finale-beam" aria-hidden="true"></div>
-    <div class="shell finale-inner">
-      <p class="eyebrow mono reveal">Contact</p>
-      <h2 class="display d-lg reveal reveal-1">Let's work<br>together</h2>
-
-      <a class="go reveal reveal-2" href="mailto:nolan.miller126@gmail.com" aria-label="Email nolan.miller126@gmail.com">
-        <span class="go-key display">Go</span>
-        <span class="go-addr mono mono--lit">nolan.miller126@gmail.com</span>
-      </a>
-
-      <p class="mono reveal reveal-2 finale-note">
-        Available for cinematography, lighting design and live event production.
-      </p>
-
-      <div class="profiles reveal reveal-3">
-        <a class="profile" href="https://www.youtube.com/@nolanmiller186" target="_blank" rel="noopener">
-          <span class="mono">Media</span>
-          <span class="display d-md">YouTube</span>
-          <span class="profile-handle">@nolanmiller186</span>
-        </a>
-        <a class="profile" href="https://www.instagram.com/visualsbynolan" target="_blank" rel="noopener">
-          <span class="mono">Stills &amp; behind the scenes</span>
-          <span class="display d-md">Instagram</span>
-          <span class="profile-handle">@visualsbynolan</span>
-        </a>
-        <a class="profile" href="https://www.linkedin.com/in/nolancm" target="_blank" rel="noopener">
-          <span class="mono">Professional</span>
-          <span class="display d-md">LinkedIn</span>
-          <span class="profile-handle">/in/nolancm</span>
-        </a>
-      </div>
-    </div>
-  </section>
-
-</main>
-
-<footer class="footer">
-  <p class="mono">&copy; 2026 Nolan Miller</p>
-  <ul class="footer-links mono">
-    <li><a href="/cinematography/">Cinematography</a></li>
-    <li><a href="/lighting/">Lighting Design</a></li>
-    <li><a href="#about">About</a></li>
-    <li><a href="#contact">Contact</a></li>
-  </ul>
-</footer>
+<!-- The overlay. Project articles are moved in and out of .overlay-body. -->
+<dialog class="overlay" id="overlay">
+  <div class="overlay-bar">
+    <button type="button" class="btn btn--quiet" data-copy>Copy link</button>
+    <span class="sr" role="status" aria-live="polite" data-copy-status></span>
+    <button type="button" class="btn btn--quiet overlay-close" data-close>Close <span aria-hidden="true">✕</span></button>
+  </div>
+  <div class="overlay-body" data-overlay-body></div>
+</dialog>
 
 <script src="/assets/site.js" defer></script>
-<script src="/assets/cue.js" defer></script>
 </body>
 </html>
