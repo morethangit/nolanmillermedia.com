@@ -386,12 +386,13 @@ button { font: inherit; color: inherit; }
   margin-top: .5rem; font-size: .875rem; color: var(--ink-2);
 }
 
+/* One photo per row, at the overlay's full width. Tall photos are capped to the
+   screen height so a portrait never needs scrolling to see whole. */
 .stills {
-  display: grid; grid-template-columns: 1fr; gap: 1.5rem;
-  margin-top: 2rem;
+  display: grid; grid-template-columns: 1fr; gap: 2.5rem;
+  margin-top: 2.5rem;
 }
-@media (min-width: 640px) { .stills { grid-template-columns: repeat(2, 1fr); } }
-.stills img { width: 100%; }
+.stills img { width: 100%; max-height: 85vh; object-fit: contain; }
 .stills .placeholder { aspect-ratio: 4 / 3; }
 
 /* Lazy video: a poster link that becomes an iframe on click. */
