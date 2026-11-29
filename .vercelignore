@@ -1,16 +1,37 @@
 # Files kept in git but never deployed to Vercel (saves deploy size and storage).
+#
+# Exact paths only — no wildcards, no "!" re-includes. A "/images/*" + "!/images/opt/"
+# version of this file took every resized photo off the live site (2026-11-29):
+# Vercel's matcher did not honour the re-include. If you add a new original to
+# images/, add its exact path here.
 
 # The concert clip is served from jsDelivr instead — see the <video> in index.html.
-/media/
+/media/bogarts-wonderlands.mp4
 
-# Full-size source images. The site only serves the resized copies in images/opt/,
-# built by tools/build-images.sh. Anything else in images/ that a page links to
-# must be listed below with "!" or it will 404 in production.
-/images/*
-!/images/opt/
-!/images/favicon-16x16.png
-!/images/favicon-32x32.png
-!/images/apple-touch-icon.png
-!/images/social-preview.png
+/tools/build-images.sh
 
-/tools/
+# Full-size source images. The site only serves the resized copies in images/opt/.
+/images/0F1996B0-0F42-43E7-8F30-2877B13487C0.jpg
+/images/DB34BE0D-4994-4509-99BF-A980AA6D227B.jpg
+/images/IMG_0893.jpeg
+/images/IMG_2322.jpeg
+/images/IMG_3384.jpeg
+/images/IMG_4113.jpeg
+/images/IMG_5185.jpeg
+/images/IMG_6895.jpeg
+/images/IMG_6902.jpeg
+/images/IMG_6939.jpeg
+/images/IMG_6955.jpeg
+/images/IMG_6957.jpeg
+/images/Image 2.png
+/images/Image 3.png
+/images/Image 4.png
+/images/Image.png
+/images/db.png
+/images/hs.png
+/images/icon.svg
+/images/previz-disguise.webp
+/images/psg.png
+/images/topher.jpg
+/images/ysuc.png
+/images/ysuc2.png
