@@ -39,6 +39,22 @@
       c.hidden = name !== 'all' && tags.indexOf(name) < 0;
       grid.appendChild(c);
     });
+    numberCards();
+  }
+
+  // Catalogue numbers (01, 02 ...) for the visible cards, written as data-n on
+  // each label. CSS counters can't do this reliably: every card is a size
+  // container, and Safari scopes counters inside containers, so every card
+  // read "01" on iPhone. The CSS counter stays as the no-JS fallback.
+  function numberCards() {
+    var n = 0;
+    $$('.card', grid).forEach(function (c) {
+      var label = $('.label', c);
+      if (!label) return;
+      if (c.hidden) { label.removeAttribute('data-n'); return; }
+      n += 1;
+      label.setAttribute('data-n', (n < 10 ? '0' : '') + n);
+    });
   }
 
   // After switching filters from partway down the grid, jump back to the top of
@@ -52,6 +68,8 @@
     var smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     window.scrollTo({ top: y, behavior: smooth ? 'smooth' : 'auto' });
   }
+
+  if (grid) numberCards();
 
   $$('.filter').forEach(function (b) {
     b.addEventListener('click', function () {

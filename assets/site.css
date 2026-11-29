@@ -312,6 +312,7 @@ button { font: inherit; color: inherit; }
   font-size: .75rem; letter-spacing: .08em; color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
+.label[data-n]::before { content: attr(data-n); }
 @container (min-width: 900px) {
   .label {
     position: absolute;
