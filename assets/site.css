@@ -343,6 +343,8 @@ button { font: inherit; color: inherit; }
 }
 .video-len { color: var(--ink-2); font-weight: 400; }
 .video--file { background: var(--ink); }
+.credit { font-size: .8125rem; color: var(--ink-2); }
+p.credit { margin-top: .5rem; }
 .video--file video {
   display: block; width: auto; max-width: 100%;
   max-height: min(78vh, 720px); margin-inline: auto;
