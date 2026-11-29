@@ -108,6 +108,8 @@ derive "$SRC/IMG_6939.jpeg" crossroads-beams        0 1200 2000
 derive "$SRC/IMG_5185.jpeg" crossroads-band         0 1200 2000
 derive "$SRC/IMG_6895.jpeg" crossroads-ledwall      0 1200 2000
 derive "$SRC/IMG_6955.jpeg" crossroads-ledwall-back 0 1200 2000
+# Previz: Disguise screenshot. Built by hand, not here — sips can't crop, and the source
+# needs its Windows taskbar cut off:  convert previz-disguise.webp -crop 2000x1080+0+0 +repage ...
 
 echo
 echo "total: $(du -sh "$OUT" | cut -f1) across $(ls "$OUT" | wc -l | tr -d ' ') files"

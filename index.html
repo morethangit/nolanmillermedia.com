@@ -148,8 +148,11 @@
         <li class="card" data-tags="lighting">
           <a class="card-link" href="#previz" data-open="previz" aria-haspopup="dialog">
             <span class="card-media bw">
-              <!-- TODO: card thumbnail for Previz & CAD (a Disguise or MA 3D screenshot). Replace this placeholder <span> with an <img>. -->
-              <span class="placeholder" role="img" aria-label="Image coming soon: previz screenshot">Image coming soon</span>
+              <img src="/images/opt/previz-disguise-1200.jpg"
+                   srcset="/images/opt/previz-disguise-1200.jpg 1200w, /images/opt/previz-disguise-2000.jpg 2000w"
+                   sizes="(min-width: 760px) 520px, 76vw"
+                   alt="Disguise Designer showing a 3D model of the stage and its walls, with the show-control timeline of cues below."
+                   width="1200" height="648" loading="lazy" decoding="async">
             </span>
             <span class="label">
               <span class="card-title">Previz &amp; CAD</span>
@@ -388,10 +391,15 @@
 
       <!-- Previz & CAD --------------------------------------------------- -->
       <article class="project" id="previz" aria-labelledby="previz-title">
-        <!-- TODO: optional previz walkthrough video. Replace this placeholder with a video block, or with a screenshot. -->
-        <div class="lead bw">
-          <span class="placeholder" role="img" aria-label="Image coming soon">Image coming soon</span>
-        </div>
+        <!-- TODO: optional previz walkthrough video could replace this screenshot (copy the video block from #reel). -->
+        <figure class="lead bw">
+          <img src="/images/opt/previz-disguise-1200.jpg"
+               srcset="/images/opt/previz-disguise-1200.jpg 1200w, /images/opt/previz-disguise-2000.jpg 2000w"
+               sizes="(min-width: 1100px) 1000px, 100vw"
+               alt="Disguise Designer showing a 3D model of the stage and its walls, with the show-control timeline of cues below."
+               width="1200" height="648" loading="lazy" decoding="async">
+          <figcaption>Disguise: stage model and show timeline</figcaption>
+        </figure>
         <h2 class="project-title" id="previz-title">Previz &amp; CAD</h2>
         <dl class="facts">
           <!-- TODO: role and year for Previz & CAD -->
@@ -400,11 +408,6 @@
         <!-- TODO: one-line description of the previz/CAD work (which show or venue it was for). -->
         <p class="desc">Pre-visualization in Disguise and MA 3D, and a light plot drafted in Vectorworks.</p>
         <div class="stills">
-          <figure class="bw">
-            <!-- TODO: Disguise screenshot -->
-            <span class="placeholder" role="img" aria-label="Image coming soon: Disguise screenshot">Disguise screenshot</span>
-            <figcaption>Disguise</figcaption>
-          </figure>
           <figure class="bw">
             <!-- TODO: MA 3D screenshot -->
             <span class="placeholder" role="img" aria-label="Image coming soon: MA 3D screenshot">MA 3D screenshot</span>
