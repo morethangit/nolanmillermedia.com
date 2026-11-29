@@ -215,13 +215,57 @@ button { font: inherit; color: inherit; }
 
 .grid {
   --sq: min(76vw, 520px);
+  --gap: clamp(4.5rem, 16vh, 8.5rem);
   display: flex; flex-direction: column;
-  gap: clamp(7rem, 30vh, 16rem);
+  gap: var(--gap);
   padding: clamp(5rem, 16vh, 10rem) 0 clamp(4rem, 10vh, 6rem);
   counter-reset: work;
 }
 
-.card { container-type: inline-size; counter-increment: work; }
+.card { position: relative; container-type: inline-size; counter-increment: work; view-timeline: --card; }
+
+/* The thread: a hairline down the gap from each square to the next, ending in
+   a small arrowhead, so the eye is led on to the next work. Only drawn after a
+   card that has another visible card below it, so filters never leave a line
+   pointing at nothing. Draws itself in on scroll where supported. */
+.card:not([hidden]):has(~ .card:not([hidden]))::after,
+.card:not([hidden]):has(~ .card:not([hidden]))::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  pointer-events: none;
+}
+.card:not([hidden]):has(~ .card:not([hidden]))::after {
+  top: calc(100% + 1.25rem);
+  height: calc(var(--gap) - 2.5rem);
+  width: 1px;
+  background: var(--ink);
+  transform-origin: top;
+}
+.card:not([hidden]):has(~ .card:not([hidden]))::before {
+  top: calc(100% + var(--gap) - 1.25rem - 7px);
+  width: 9px; height: 9px;
+  margin-left: -4px;
+  border-right: 1px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+  rotate: 45deg;
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .card:not([hidden]):has(~ .card:not([hidden]))::after {
+      animation: thread-draw linear both;
+      animation-timeline: --card;
+      animation-range: cover 45% cover 75%;
+    }
+    .card:not([hidden]):has(~ .card:not([hidden]))::before {
+      animation: thread-tip linear both;
+      animation-timeline: --card;
+      animation-range: cover 70% cover 78%;
+    }
+    @keyframes thread-draw { from { scale: 1 0; } }
+    @keyframes thread-tip  { from { opacity: 0; } }
+  }
+}
 .card[hidden] { display: none; }
 
 .card-link {
