@@ -83,18 +83,20 @@ button { font: inherit; color: inherit; }
 }
 
 /* --- Buttons -------------------------------------------------------------- */
+/* Square corners everywhere: the page is made of squares. */
 
 .btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: .5em;
+  display: inline-flex; align-items: center; justify-content: center; gap: .6em;
   min-height: var(--tap); padding: .7rem 1.25rem;
-  border: 1px solid var(--ink); border-radius: 999px;
+  border: 1px solid var(--ink); border-radius: 0;
   background: var(--bg); color: var(--ink);
   font-size: 1rem; font-weight: 500; line-height: 1.2;
+  text-transform: lowercase;
   text-decoration: none; cursor: pointer;
-  transition: background-color 150ms ease, color 150ms ease;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
 }
-.btn--primary { background: var(--ink); color: var(--bg); padding: .85rem 1.5rem; }
-.btn--primary:hover { background: #222; }
+.btn--primary { background: var(--ink); color: var(--bg); padding: .95rem 1.6rem; }
+.btn--primary:hover { background: var(--bg); color: var(--ink); }
 .btn--quiet { border-color: var(--line); }
 .btn--quiet:hover { border-color: var(--ink); }
 
@@ -106,95 +108,173 @@ button { font: inherit; color: inherit; }
   display: inline-flex; align-items: center; justify-content: center;
   min-height: var(--tap); min-width: var(--tap);
   font-size: .9375rem; text-decoration: none; color: var(--ink-2);
+  text-transform: lowercase;
 }
 .nav a:hover { color: var(--ink); }
 
 /* --- Intro ---------------------------------------------------------------- */
+/* The name floats alone in white space, a heavy rule under it, the title below
+   in the same face. Not full-screen: the reel button sits within the first view. */
 
-.intro { padding: clamp(2.5rem, 9vw, 6.5rem) 0 clamp(2.5rem, 6vw, 4rem); }
+.intro { padding: clamp(7rem, 24vh, 15rem) 0 clamp(5rem, 14vh, 9rem); }
 
 .name {
-  font-size: clamp(2.5rem, 11vw, 5.5rem);
-  font-weight: 600;
-  letter-spacing: -.035em;
-  line-height: 1;
+  display: inline-block;
+  font-size: clamp(3.25rem, 13vw, 8.5rem);
+  font-weight: 500;
+  letter-spacing: -.055em;
+  line-height: .9;
   white-space: nowrap;
 }
+.name-text { display: block; padding-right: .04em; }
+
+/* The thick line. Same width as the name; draws in once on load. */
+.name::after {
+  content: "";
+  display: block;
+  height: clamp(8px, 1.1vw, 14px);
+  margin-top: .22em;
+  background: var(--ink);
+  transform-origin: left center;
+  animation: rule-draw 900ms cubic-bezier(.65, 0, .35, 1) 150ms both;
+}
+@keyframes rule-draw { from { transform: scaleX(0); } }
 
 .roles {
-  margin-top: 1rem;
-  font-size: clamp(1.0625rem, 2.6vw, 1.375rem);
-  line-height: 1.4;
-  max-width: 52ch;
+  margin-top: clamp(1rem, 2.2vw, 1.6rem);
+  font-size: clamp(1.0625rem, 2.3vw, 1.5rem);
+  font-weight: 500;
+  letter-spacing: -.015em;
+  line-height: 1.35;
 }
+.role { display: block; }
 
 .stats {
-  margin: 2.5rem 0 2rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--line);
-  max-width: 44rem;
+  margin: clamp(4rem, 12vh, 7rem) 0 1.5rem;
+  max-width: 36rem;
   font-size: .8125rem;
   letter-spacing: .02em;
   color: var(--ink-2);
+  text-wrap: balance;
 }
 
 /* --- Filters -------------------------------------------------------------- */
+/* Sticky, so the filter stays at hand down the long column. */
 
-.work { padding-top: 1rem; }
+.work { padding-top: 0; }
 
 .filters {
+  position: sticky; top: 0; z-index: 5;
   display: flex; flex-wrap: wrap; gap: .5rem;
-  margin-bottom: 1.5rem;
+  padding: .75rem 0;
+  background: rgb(255 255 255 / .88);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
 }
 .filter {
   min-height: 48px; padding: .6rem 1.4rem;
-  border: 1px solid var(--line); border-radius: 999px;
-  background: var(--bg);
+  border: 1px solid var(--line); border-radius: 0;
+  background: transparent;
   font-size: 1.0625rem; font-weight: 500;
+  text-transform: lowercase;
   cursor: pointer;
   transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
 }
 .filter:hover { border-color: var(--ink); }
 .filter[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 
-/* --- Grid ----------------------------------------------------------------- */
+/* --- The column of squares ----------------------------------------------- */
+/* One column. Each work is a square hung in white space with a small wall
+   label just outside it. At rest the image is matted inside the square and
+   in greyscale; on hover (or when centred on a phone) the square opens to
+   full bleed and full colour. Catalogue numbers come from a CSS counter, so
+   they renumber themselves when a filter hides cards. */
 
 .grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 2.5rem 1.5rem;
+  --sq: min(76vw, 520px);
+  display: flex; flex-direction: column;
+  gap: clamp(7rem, 30vh, 16rem);
+  padding: clamp(5rem, 16vh, 10rem) 0 clamp(4rem, 10vh, 6rem);
+  counter-reset: work;
 }
-@media (min-width: 640px)  { .grid { grid-template-columns: repeat(2, 1fr); } }
-@media (min-width: 1024px) { .grid { grid-template-columns: repeat(3, 1fr); gap: 3rem 2rem; } }
 
+.card { container-type: inline-size; counter-increment: work; }
 .card[hidden] { display: none; }
 
 .card-link {
+  position: relative;
   display: block;
+  width: var(--sq);
+  margin-inline: auto;
   text-decoration: none;
-  border-radius: 2px;
-  transition: transform 200ms ease;
 }
+
 .card-media {
+  position: relative;
   display: block;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 1;
   overflow: hidden;
-  background: var(--tint);
-  transition: box-shadow 200ms ease;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--line);   /* the square, always visible */
 }
-.card-media img { width: 100%; height: 100%; object-fit: cover; }
+.card-media img,
+.card-media .placeholder {
+  width: 100%; height: 100%; object-fit: cover;
+  clip-path: inset(var(--mat, 13%));
+  scale: 1.04;
+  transition:
+    clip-path 700ms cubic-bezier(.2, .8, .2, 1),
+    scale 900ms cubic-bezier(.2, .8, .2, 1),
+    filter var(--fade);
+}
+.card-media.is-centered img,
+.card-media.is-centered .placeholder { --mat: 0%; scale: 1; }
 @media (hover: hover) {
-  .card-link:hover { transform: translateY(-3px); }
-  .card-link:hover .card-media { box-shadow: 0 10px 24px -12px rgba(0,0,0,.35); }
+  .card-link:hover .card-media img,
+  .card-link:hover .card-media .placeholder,
+  .card-link:focus-visible .card-media img,
+  .card-link:focus-visible .card-media .placeholder { --mat: 0%; scale: 1; }
+}
+.card-link:focus-visible { outline-offset: 8px; }
+
+/* Wall label: under the square on narrow screens, beside it on wide ones. */
+.label { display: block; margin-top: 1.1rem; }
+.label::before {
+  content: counter(work, decimal-leading-zero);
+  display: block; margin-bottom: .55rem;
+  font-size: .75rem; letter-spacing: .08em; color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+@container (min-width: 900px) {
+  .label {
+    position: absolute;
+    left: calc(100% + 2.75rem); bottom: 0;
+    width: 15rem; margin: 0;
+  }
 }
 
 .card-title {
-  display: block; margin-top: .9rem;
-  font-size: 1.125rem; font-weight: 600; line-height: 1.3;
+  display: block;
+  font-size: 1rem; font-weight: 500; line-height: 1.3;
 }
 .card-meta {
-  display: block; margin-top: .2rem;
-  font-size: .9375rem; color: var(--ink-2);
+  display: block; margin-top: .25rem;
+  font-size: .875rem; color: var(--ink-2);
+}
+
+/* Entrance, driven by scroll position rather than timers. Browsers without
+   scroll-driven animations simply show everything. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .card-link {
+      animation: hang-in linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 70%;
+    }
+    @keyframes hang-in {
+      from { opacity: 0; translate: 0 8vh; }
+    }
+  }
 }
 
 /* Grey stand-in for a missing image (see TODO comments in index.html). */
@@ -302,6 +382,7 @@ button { font: inherit; color: inherit; }
 }
 .footer ul { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
 .footer a {
+  text-transform: lowercase;
   display: inline-flex; align-items: center; justify-content: center;
   min-height: var(--tap); min-width: var(--tap); text-decoration: none;
 }
@@ -349,5 +430,14 @@ body.is-locked { overflow: hidden; }
     animation-duration: 0ms !important;
     animation-iteration-count: 1 !important;
   }
-  .card-link:hover { transform: none; }
+  .name::after { animation: none; }
 }
+
+/* --- View transition: square ↔ overlay ----------------------------------- */
+
+::view-transition-group(work) {
+  animation-duration: 560ms;
+  animation-timing-function: cubic-bezier(.2, .8, .2, 1);
+}
+::view-transition-old(work),
+::view-transition-new(work) { height: 100%; object-fit: cover; }

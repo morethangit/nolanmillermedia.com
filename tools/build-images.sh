@@ -98,6 +98,11 @@ derive "$SRC/DB34BE0D-4994-4509-99BF-A980AA6D227B.jpg" room-02 0  800 1179
 # so these need no explicit rotation — adding one double-rotates them.
 derive "$SRC/IMG_3384.jpeg" room-03 0 1200 2000
 derive "$SRC/IMG_4113.jpeg" room-04  0 1200 2000
+# Crossroads / East Side
+derive "$SRC/IMG_6939.jpeg" crossroads-beams        0 1200 2000
+derive "$SRC/IMG_5185.jpeg" crossroads-band         0 1200 2000
+derive "$SRC/IMG_6895.jpeg" crossroads-ledwall      0 1200 2000
+derive "$SRC/IMG_6955.jpeg" crossroads-ledwall-back 0 1200 2000
 
 echo
 echo "total: $(du -sh "$OUT" | cut -f1) across $(ls "$OUT" | wc -l | tr -d ' ') files"

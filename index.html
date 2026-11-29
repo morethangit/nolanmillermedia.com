@@ -41,8 +41,8 @@
   </nav>
 
   <header class="intro">
-    <h1 class="name">Nolan Miller</h1>
-    <p class="roles">Lighting Designer &amp; Programmer <span aria-hidden="true">·</span> Director of Photography <span aria-hidden="true">·</span> Cincinnati</p>
+    <h1 class="name"><span class="name-text">nolan miller</span></h1>
+    <p class="roles"><span class="role">lighting designer &amp; programmer</span><span class="sr">, </span><span class="role">director of photography <span aria-hidden="true">·</span> cincinnati</span></p>
 
     <p class="stats">80+ live shows <span aria-hidden="true">·</span> ~1,000 hours on grandMA <span aria-hidden="true">·</span> grandMA3 <span aria-hidden="true">·</span> Disguise <span aria-hidden="true">·</span> MA 3D</p>
 
@@ -78,12 +78,14 @@
               <!-- TODO: confirm this photo is from Bogart's (the old homepage paired it with Bogart's); swap in a Bogart's photo if not. -->
               <img src="/images/opt/room-03-1200.jpg"
                    srcset="/images/opt/room-03-1200.jpg 1200w, /images/opt/room-03-2000.jpg 2000w"
-                   sizes="(min-width: 1024px) 31vw, (min-width: 640px) 46vw, 92vw"
+                   sizes="(min-width: 760px) 520px, 76vw"
                    alt="Solo performer on stage, lit by a single hard key through haze."
                    width="1200" height="900" decoding="async">
             </span>
-            <span class="card-title">Bogart's</span>
-            <span class="card-meta">Lighting Designer · 2024</span>
+            <span class="label">
+              <span class="card-title">Bogart's</span>
+              <span class="card-meta">Lighting Designer · 2024</span>
+            </span>
           </a>
         </li>
 
@@ -91,11 +93,17 @@
         <li class="card" data-tags="lighting">
           <a class="card-link" href="#crossroads" data-open="crossroads" aria-haspopup="dialog">
             <span class="card-media bw">
-              <!-- TODO: photo of Nolan at the grandMA3 console (card thumbnail). Replace this placeholder <span> with an <img>, e.g. /images/opt/crossroads-console-1200.jpg -->
-              <span class="placeholder" role="img" aria-label="Photo coming soon: Nolan at the grandMA3 console">Photo coming soon</span>
+              <!-- TODO: once the grandMA3 console photo is in, decide whether it replaces this beams photo as the card thumbnail. -->
+              <img src="/images/opt/crossroads-beams-1200.jpg"
+                   srcset="/images/opt/crossroads-beams-1200.jpg 1200w, /images/opt/crossroads-beams-2000.jpg 2000w"
+                   sizes="(min-width: 760px) 520px, 76vw"
+                   alt="Red and blue beams fanning from an overhead rig above a stage flanked by two walls of blinders."
+                   width="1200" height="900" decoding="async">
             </span>
-            <span class="card-title">Crossroads / East Side</span>
-            <span class="card-meta">Lighting Designer, Programmer &amp; Operator · 2024–present</span>
+            <span class="label">
+              <span class="card-title">Crossroads / East Side</span>
+              <span class="card-meta">Lighting Designer, Programmer &amp; Operator · 2024–present</span>
+            </span>
           </a>
         </li>
 
@@ -105,12 +113,14 @@
             <span class="card-media bw">
               <img src="/images/opt/room-04-1200.jpg"
                    srcset="/images/opt/room-04-1200.jpg 1200w, /images/opt/room-04-2000.jpg 2000w"
-                   sizes="(min-width: 1024px) 31vw, (min-width: 640px) 46vw, 92vw"
+                   sizes="(min-width: 760px) 520px, 76vw"
                    alt="Red and white beams cutting through haze over a stage."
                    width="1200" height="900" loading="lazy" decoding="async">
             </span>
-            <span class="card-title">Northstar / Camp Chautauqua</span>
-            <span class="card-meta">Lighting Designer &amp; Programmer · 2025</span>
+            <span class="label">
+              <span class="card-title">Northstar / Camp Chautauqua</span>
+              <span class="card-meta">Lighting Designer &amp; Programmer · 2025</span>
+            </span>
           </a>
         </li>
 
@@ -120,12 +130,14 @@
             <span class="card-media bw">
               <img src="/images/opt/horsesitter-1200.jpg"
                    srcset="/images/opt/horsesitter-1200.jpg 1200w, /images/opt/horsesitter-2000.jpg 2000w"
-                   sizes="(min-width: 1024px) 31vw, (min-width: 640px) 46vw, 92vw"
+                   sizes="(min-width: 760px) 520px, 76vw"
                    alt="A four-piece band playing in a dorm room under pink and purple light."
                    width="1200" height="675" loading="lazy" decoding="async">
             </span>
-            <span class="card-title">Horsesitter | Tiny Dorm Concert</span>
-            <span class="card-meta">Director · 2025</span>
+            <span class="label">
+              <span class="card-title">Horsesitter | Tiny Dorm Concert</span>
+              <span class="card-meta">Director · 2025</span>
+            </span>
           </a>
         </li>
 
@@ -136,9 +148,11 @@
               <!-- TODO: card thumbnail for Previz & CAD (a Disguise or MA 3D screenshot). Replace this placeholder <span> with an <img>. -->
               <span class="placeholder" role="img" aria-label="Image coming soon: previz screenshot">Image coming soon</span>
             </span>
-            <span class="card-title">Previz &amp; CAD</span>
-            <!-- TODO: role and year for Previz & CAD -->
-            <span class="card-meta">Disguise · MA 3D · Vectorworks</span>
+            <span class="label">
+              <span class="card-title">Previz &amp; CAD</span>
+              <!-- TODO: role and year for Previz & CAD -->
+              <span class="card-meta">Disguise · MA 3D · Vectorworks</span>
+            </span>
           </a>
         </li>
 
@@ -148,12 +162,14 @@
             <span class="card-media bw">
               <img src="/images/opt/ysuc-still-1200.jpg"
                    srcset="/images/opt/ysuc-still-1200.jpg 1200w, /images/opt/ysuc-still-2000.jpg 2000w"
-                   sizes="(min-width: 1024px) 31vw, (min-width: 640px) 46vw, 92vw"
+                   sizes="(min-width: 760px) 520px, 76vw"
                    alt="A performer seated at a desk under blue practical light."
                    width="1200" height="658" loading="lazy" decoding="async">
             </span>
-            <span class="card-title">You See, UC Tonight!</span>
-            <span class="card-meta">Director of Photography / Editor · 2025</span>
+            <span class="label">
+              <span class="card-title">You See, UC Tonight!</span>
+              <span class="card-meta">Director of Photography / Editor · 2025</span>
+            </span>
           </a>
         </li>
 
@@ -163,12 +179,14 @@
             <span class="card-media bw">
               <img src="/images/opt/poolside-1200.jpg"
                    srcset="/images/opt/poolside-1200.jpg 1200w, /images/opt/poolside-2000.jpg 2000w"
-                   sizes="(min-width: 1024px) 31vw, (min-width: 640px) 46vw, 92vw"
+                   sizes="(min-width: 760px) 520px, 76vw"
                    alt="Three people walking toward a backyard pool in daylight."
                    width="1200" height="506" loading="lazy" decoding="async">
             </span>
-            <span class="card-title">Poolside Getaway</span>
-            <span class="card-meta">Director of Photography · 2025</span>
+            <span class="label">
+              <span class="card-title">Poolside Getaway</span>
+              <span class="card-meta">Director of Photography · 2025</span>
+            </span>
           </a>
         </li>
 
@@ -178,12 +196,14 @@
             <span class="card-media bw">
               <img src="/images/opt/threshold-1200.jpg"
                    srcset="/images/opt/threshold-1200.jpg 1200w, /images/opt/threshold-2000.jpg 2000w"
-                   sizes="(min-width: 1024px) 31vw, (min-width: 640px) 46vw, 92vw"
+                   sizes="(min-width: 760px) 520px, 76vw"
                    alt="A figure lit through a doorway, framed by foreground silhouettes."
                    width="1200" height="675" loading="lazy" decoding="async">
             </span>
-            <span class="card-title">Threshold</span>
-            <span class="card-meta">Director of Photography / Editor · 2025</span>
+            <span class="label">
+              <span class="card-title">Threshold</span>
+              <span class="card-meta">Director of Photography / Editor · 2025</span>
+            </span>
           </a>
         </li>
 
@@ -193,12 +213,14 @@
             <span class="card-media bw">
               <img src="/images/opt/dead-bent-1200.jpg"
                    srcset="/images/opt/dead-bent-1200.jpg 1200w, /images/opt/dead-bent-2000.jpg 2000w"
-                   sizes="(min-width: 1024px) 31vw, (min-width: 640px) 46vw, 92vw"
+                   sizes="(min-width: 760px) 520px, 76vw"
                    alt="A figure seen through a partly open door in near darkness."
                    width="1200" height="675" loading="lazy" decoding="async">
             </span>
-            <span class="card-title">Dead Bent</span>
-            <span class="card-meta">Director · 2024</span>
+            <span class="label">
+              <span class="card-title">Dead Bent</span>
+              <span class="card-meta">Director · 2024</span>
+            </span>
           </a>
         </li>
 
@@ -222,8 +244,8 @@
         <!-- TODO: lighting reel — replace TODO_REEL_VIDEO_ID with the YouTube video ID (data-yt and href). -->
         <div class="video" data-yt="TODO_REEL_VIDEO_ID" data-title="Lighting reel">
           <a class="video-poster bw" href="https://www.youtube.com/watch?v=TODO_REEL_VIDEO_ID" target="_blank" rel="noopener">
-            <img src="/images/opt/room-03-1200.jpg"
-                 srcset="/images/opt/room-03-1200.jpg 1200w, /images/opt/room-03-2000.jpg 2000w"
+            <img src="/images/opt/crossroads-beams-1200.jpg"
+                 srcset="/images/opt/crossroads-beams-1200.jpg 1200w, /images/opt/crossroads-beams-2000.jpg 2000w"
                  sizes="(min-width: 1100px) 1000px, 100vw" alt="" width="1200" height="900" loading="lazy" decoding="async">
             <span class="video-play"><span aria-hidden="true">▶</span> Play lighting reel</span>
           </a>
@@ -255,10 +277,15 @@
 
       <!-- Crossroads / East Side ---------------------------------------- -->
       <article class="project" id="crossroads" aria-labelledby="crossroads-title">
-        <!-- TODO: Crossroads / East Side video. Replace this placeholder with a video block (copy the markup from #reel). -->
-        <div class="lead bw">
-          <span class="placeholder" role="img" aria-label="Video coming soon">Video coming soon</span>
-        </div>
+        <!-- TODO: Crossroads / East Side video. Replace this .lead figure with a video block (copy the markup from #reel). -->
+        <figure class="lead bw">
+          <img src="/images/opt/crossroads-beams-1200.jpg"
+               srcset="/images/opt/crossroads-beams-1200.jpg 1200w, /images/opt/crossroads-beams-2000.jpg 2000w"
+               sizes="(min-width: 1100px) 1000px, 100vw"
+               alt="Red and blue beams fanning from an overhead rig above a stage flanked by two walls of blinders."
+               width="1200" height="900" loading="lazy" decoding="async">
+          <figcaption>Red and blue beams, blinder walls</figcaption>
+        </figure>
         <h2 class="project-title" id="crossroads-title">Crossroads / East Side</h2>
         <dl class="facts">
           <div><dt>Role</dt><dd>Lighting Designer, Programmer &amp; Operator</dd></div>
@@ -281,13 +308,20 @@
             <figcaption>Truss wash, vocalist</figcaption>
           </figure>
           <figure class="bw">
-            <!-- TODO: confirm this photo is from Crossroads / East Side (same rig as the one above). -->
-            <img src="/images/opt/room-01-800.jpg"
-                 srcset="/images/opt/room-01-800.jpg 800w, /images/opt/room-01-1179.jpg 1179w"
+            <img src="/images/opt/crossroads-band-1200.jpg"
+                 srcset="/images/opt/crossroads-band-1200.jpg 1200w, /images/opt/crossroads-band-2000.jpg 2000w"
                  sizes="(min-width: 700px) 480px, 100vw"
-                 alt="Band on stage under blue and lavender beams, audience in silhouette."
-                 width="1179" height="1461" loading="lazy" decoding="async">
-            <figcaption>Blue and lavender beams, full band</figcaption>
+                 alt="A full band on stage under a fan of blue beams, audience in silhouette."
+                 width="1200" height="900" loading="lazy" decoding="async">
+            <figcaption>Blue beams, full band</figcaption>
+          </figure>
+          <figure class="bw">
+            <img src="/images/opt/crossroads-ledwall-1200.jpg"
+                 srcset="/images/opt/crossroads-ledwall-1200.jpg 1200w, /images/opt/crossroads-ledwall-2000.jpg 2000w"
+                 sizes="(min-width: 700px) 480px, 100vw"
+                 alt="Five LED walls across the stage showing a numbered alignment test pattern."
+                 width="1200" height="900" loading="lazy" decoding="async">
+            <figcaption>LED walls, alignment test pattern</figcaption>
           </figure>
         </div>
       </article>

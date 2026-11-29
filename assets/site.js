@@ -74,6 +74,30 @@
   var current = null;        // slug of the open project
   var savedPosters = [];     // [container, posterNode] pairs to restore on close
 
+  /* View transitions: the clicked square morphs into the overlay's lead image
+     and back. Skipped where unsupported or when reduced motion is set. */
+  var reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  function canMorph() { return typeof document.startViewTransition === 'function' && !reduced.matches; }
+  function cardMedia(slug) {
+    return $('#grid [data-open="' + slug + '"] .card-media img, #grid [data-open="' + slug + '"] .card-media .placeholder');
+  }
+  function leadMedia(slug) {
+    var a = projects[slug];
+    return a && $('.lead img, .lead .placeholder, .video-poster img', a);
+  }
+  function morph(fromEl, getTo, update) {
+    if (!canMorph() || !fromEl || !fromEl.isConnected) { update(); return; }
+    var to = null;
+    fromEl.style.viewTransitionName = 'work';
+    var t = document.startViewTransition(function () {
+      fromEl.style.viewTransitionName = '';
+      update();
+      to = getTo();
+      if (to) to.style.viewTransitionName = 'work';
+    });
+    t.finished.finally(function () { if (to) to.style.viewTransitionName = ''; });
+  }
+
   function base() { return location.pathname + location.search; }
   function slugFromHash() { return decodeURIComponent(location.hash.replace(/^#/, '')); }
 
@@ -128,8 +152,10 @@
 
   function route() {
     var slug = slugFromHash();
-    if (projects[slug]) open(slug, false);
-    else closeNow();
+    if (projects[slug]) { open(slug, false); return; }
+    if (!current) return;
+    var was = current;
+    morph(leadMedia(was), function () { return cardMedia(was); }, closeNow);
   }
 
   // Cards and the reel button.
@@ -139,7 +165,7 @@
     var slug = trigger.dataset.open;
     if (!projects[slug]) return;
     e.preventDefault();
-    open(slug, true);
+    morph(cardMedia(slug), function () { return leadMedia(slug); }, function () { open(slug, true); });
   });
 
   closeBtn.addEventListener('click', requestClose);
