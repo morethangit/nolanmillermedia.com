@@ -1,0 +1,16 @@
+# Files kept in git but never deployed to Vercel (saves deploy size and storage).
+
+# The concert clip is served from jsDelivr instead — see the <video> in index.html.
+/media/
+
+# Full-size source images. The site only serves the resized copies in images/opt/,
+# built by tools/build-images.sh. Anything else in images/ that a page links to
+# must be listed below with "!" or it will 404 in production.
+/images/*
+!/images/opt/
+!/images/favicon-16x16.png
+!/images/favicon-32x32.png
+!/images/apple-touch-icon.png
+!/images/social-preview.png
+
+/tools/

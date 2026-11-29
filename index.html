@@ -255,14 +255,18 @@
 
       <!-- Bogart's ------------------------------------------------------ -->
       <article class="project" id="bogarts" aria-labelledby="bogarts-title">
-        <!-- Self-hosted clip, posted by The Wonderlands. preload="none" means nothing downloads until play. -->
+        <!-- Clip posted by The Wonderlands. Served from jsDelivr's CDN straight out of this
+             (public) GitHub repo, pinned to a commit so the URL never changes; media/ is in
+             .vercelignore, so the file is never part of a Vercel deploy. To replace the clip,
+             commit the new file, then update the commit hash in both URLs below.
+             preload="none" means nothing downloads until play. -->
         <div class="video video--file">
           <video controls playsinline preload="none"
                  poster="/images/opt/bogarts-video-poster.jpg"
                  width="576" height="720"
                  aria-label="Concert clip: The Wonderlands at Bogart's">
-            <source src="/media/bogarts-wonderlands.mp4" type="video/mp4">
-            <a href="/media/bogarts-wonderlands.mp4">Watch the clip</a>
+            <source src="https://cdn.jsdelivr.net/gh/morethangit/nolanmillermedia.com@3a74d593a24de97fb6f9f6661c711ceeeeffaaa7/media/bogarts-wonderlands.mp4" type="video/mp4">
+            <a href="https://cdn.jsdelivr.net/gh/morethangit/nolanmillermedia.com@3a74d593a24de97fb6f9f6661c711ceeeeffaaa7/media/bogarts-wonderlands.mp4">Watch the clip</a>
           </video>
         </div>
         <p class="credit">Video via The Wonderlands</p>
