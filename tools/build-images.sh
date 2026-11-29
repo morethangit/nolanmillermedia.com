@@ -89,9 +89,9 @@ derive "$SRC/Image 3.png"  frame-03      0 1200 2000
 derive "$SRC/Image 4.png"  frame-04      0 1200 2000
 
 echo "== Lighting — 4:5 portraits and stage plates =="
-# TODO: add the grandMA3 console photo, Disguise / MA 3D screenshots and the
-# Vectorworks plot here once the originals are in images/, e.g.
-#   derive "$SRC/console.jpeg" crossroads-console 0 1200 2000
+# TODO: add the MA 3D screenshot and the Vectorworks plot here once the
+# originals are in images/.
+derive "$SRC/crossroads-console.jpg" crossroads-console 0 1200 2000
 derive "$SRC/0F1996B0-0F42-43E7-8F30-2877B13487C0.jpg" room-01 0  800 1179
 derive "$SRC/DB34BE0D-4994-4509-99BF-A980AA6D227B.jpg" room-02 0  800 1179
 # Note: IMG_3384/IMG_4113 carry an EXIF orientation flag that sips bakes in on resample,
