@@ -41,12 +41,40 @@
     });
   }
 
+  // After switching filters from partway down the grid, jump back to the top of
+  // the list so the first card of the new set is what you see — not whatever
+  // happens to land mid-screen. Only ever scrolls up; above the grid, nothing moves.
+  var filtersBar = $('.filters');
+  function scrollToGridTop() {
+    if (!grid) return;
+    var y = grid.getBoundingClientRect().top + window.scrollY - (filtersBar ? filtersBar.offsetHeight : 0);
+    if (window.scrollY <= y + 1) return;
+    var smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: y, behavior: smooth ? 'smooth' : 'auto' });
+  }
+
   $$('.filter').forEach(function (b) {
-    b.addEventListener('click', function () { applyFilter(b.dataset.filter); });
+    b.addEventListener('click', function () {
+      applyFilter(b.dataset.filter);
+      scrollToGridTop();
+    });
   });
   $$('[data-filter-link]').forEach(function (a) {
     a.addEventListener('click', function () { applyFilter(a.dataset.filterLink); });
   });
+
+  /* --- Scroll hint: fade out once the visitor has started scrolling -------- */
+  var cue = $('.scroll-cue');
+  if (cue) {
+    var onCueScroll = function () {
+      if (window.scrollY > 60) {
+        cue.classList.add('is-gone');
+        window.removeEventListener('scroll', onCueScroll);
+      }
+    };
+    window.addEventListener('scroll', onCueScroll, { passive: true });
+    onCueScroll();
+  }
 
   /* --- Colour on touch screens -------------------------------------------- */
   // Where there is no hover, an image goes to colour while it sits in the

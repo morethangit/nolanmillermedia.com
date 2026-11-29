@@ -158,6 +158,29 @@ button { font: inherit; color: inherit; }
   text-wrap: balance;
 }
 
+/* --- Scroll hint ---------------------------------------------------------- */
+/* There is a lot of white space above the work, so say plainly that it's there. */
+
+.scroll-cue {
+  display: inline-flex; align-items: center; gap: .5rem;
+  margin-top: clamp(2.5rem, 7vh, 4rem);
+  min-height: var(--tap);
+  font-size: .8125rem;
+  letter-spacing: .02em;
+  color: var(--ink-2);
+  text-decoration: none;
+  transition: opacity 400ms ease, color 150ms ease;
+}
+.intro .scroll-cue { display: flex; width: fit-content; }
+.scroll-cue:hover { color: var(--ink); }
+.scroll-cue-arrow { display: inline-block; animation: cue-nudge 1.8s ease-in-out infinite; }
+@keyframes cue-nudge {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(4px); }
+}
+.scroll-cue.is-gone { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .scroll-cue-arrow { animation: none; } }
+
 /* --- Filters -------------------------------------------------------------- */
 /* Sticky, so the filter stays at hand down the long column. */
 
