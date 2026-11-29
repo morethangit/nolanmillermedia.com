@@ -98,6 +98,10 @@ derive "$SRC/DB34BE0D-4994-4509-99BF-A980AA6D227B.jpg" room-02 0  800 1179
 # so these need no explicit rotation — adding one double-rotates them.
 derive "$SRC/IMG_3384.jpeg" room-03 0 1200 2000
 derive "$SRC/IMG_4113.jpeg" room-04  0 1200 2000
+# Bogart's (1179px source, so no 2000 version)
+derive "$SRC/IMG_6957.jpeg" bogarts 0 800 1179
+# The poster for media/bogarts-wonderlands.mp4 was made with:
+#   ffmpeg -ss 10 -i media/bogarts-wonderlands.mp4 -frames:v 1 -q:v 4 images/opt/bogarts-video-poster.jpg
 # Crossroads / East Side
 derive "$SRC/IMG_6939.jpeg" crossroads-beams        0 1200 2000
 derive "$SRC/IMG_5185.jpeg" crossroads-band         0 1200 2000

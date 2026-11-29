@@ -83,7 +83,7 @@
   }
   function leadMedia(slug) {
     var a = projects[slug];
-    return a && $('.lead img, .lead .placeholder, .video-poster img', a);
+    return a && $('.lead img, .lead .placeholder, .video-poster img, .video video', a);
   }
   function morph(fromEl, getTo, update) {
     if (!canMorph() || !fromEl || !fromEl.isConnected) { update(); return; }
@@ -122,6 +122,7 @@
   function teardown() {
     savedPosters.forEach(function (p) { p[0].replaceChildren(p[1]); });
     savedPosters = [];
+    if (projects[current]) $$('video', projects[current]).forEach(function (v) { v.pause(); });
     var article = projects[current];
     if (article) details.appendChild(article);
     current = null;

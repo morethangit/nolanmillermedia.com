@@ -342,6 +342,11 @@ button { font: inherit; color: inherit; }
   font-weight: 500;
 }
 .video-len { color: var(--ink-2); font-weight: 400; }
+.video--file { background: var(--ink); }
+.video--file video {
+  display: block; width: auto; max-width: 100%;
+  max-height: min(78vh, 720px); margin-inline: auto;
+}
 .video iframe { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; border: 0; }
 
 /* --- About & contact ------------------------------------------------------ */

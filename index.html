@@ -75,8 +75,12 @@
         <li class="card" data-tags="lighting">
           <a class="card-link" href="#bogarts" data-open="bogarts" aria-haspopup="dialog">
             <span class="card-media bw">
-              <!-- TODO: Bogart's photo (concert-style look; maybe from the artist's Instagram, with permission/credit). Replace this placeholder <span> with an <img>. -->
-              <span class="placeholder" role="img" aria-label="Photo coming soon">Photo coming soon</span>
+              <!-- TODO: photo credit for this Bogart's photo, if it isn't yours. -->
+              <img src="/images/opt/bogarts-1179.jpg"
+                   srcset="/images/opt/bogarts-800.jpg 800w, /images/opt/bogarts-1179.jpg 1179w"
+                   sizes="(min-width: 760px) 520px, 76vw"
+                   alt="The Wonderlands taking a bow under red beams, a Christmas tree and tinsel on stage."
+                   width="1179" height="763" decoding="async">
             </span>
             <span class="label">
               <span class="card-title">Bogart's</span>
@@ -251,9 +255,16 @@
 
       <!-- Bogart's ------------------------------------------------------ -->
       <article class="project" id="bogarts" aria-labelledby="bogarts-title">
-        <!-- TODO: Bogart's video or photo. Replace this placeholder with a video block (copy the markup from #reel) or a <figure class="lead bw"> with an <img>. -->
-        <div class="lead bw">
-          <span class="placeholder" role="img" aria-label="Photo coming soon">Photo coming soon</span>
+        <!-- Self-hosted clip; preload="none" means nothing downloads until play.
+             TODO: credit for this clip if it came from the artist's or a fan's post. -->
+        <div class="video video--file">
+          <video controls playsinline preload="none"
+                 poster="/images/opt/bogarts-video-poster.jpg"
+                 width="576" height="720"
+                 aria-label="Concert clip: The Wonderlands at Bogart's">
+            <source src="/media/bogarts-wonderlands.mp4" type="video/mp4">
+            <a href="/media/bogarts-wonderlands.mp4">Watch the clip</a>
+          </video>
         </div>
         <h2 class="project-title" id="bogarts-title">Bogart's</h2>
         <dl class="facts">
@@ -261,8 +272,18 @@
           <div><dt>Year</dt><dd>2024</dd></div>
           <div><dt>Console</dt><dd>grandMA3</dd></div>
         </dl>
-        <p class="desc">A Christmas concert, fully busked on grandMA3.</p>
-        <!-- TODO: 1–3 more Bogart's stills (<figure class="bw"><img …><figcaption>look only</figcaption></figure>) -->
+        <p class="desc">A Christmas concert for The Wonderlands, fully busked on grandMA3.</p>
+        <div class="stills">
+          <figure class="bw">
+            <img src="/images/opt/bogarts-800.jpg"
+                 srcset="/images/opt/bogarts-800.jpg 800w, /images/opt/bogarts-1179.jpg 1179w"
+                 sizes="(min-width: 700px) 480px, 100vw"
+                 alt="The Wonderlands taking a bow under red beams, a Christmas tree and tinsel on stage."
+                 width="1179" height="763" loading="lazy" decoding="async">
+            <figcaption>Red beams, curtain call</figcaption>
+          </figure>
+          <!-- TODO: 1–2 more Bogart's stills (e.g. the grandMA3 patch) -->
+        </div>
       </article>
 
       <!-- Crossroads / East Side ---------------------------------------- -->
