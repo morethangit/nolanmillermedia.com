@@ -97,7 +97,8 @@ derive "$SRC/DB34BE0D-4994-4509-99BF-A980AA6D227B.jpg" room-02 0  800 1179
 # Note: IMG_3384/IMG_4113 carry an EXIF orientation flag that sips bakes in on resample,
 # so these need no explicit rotation — adding one double-rotates them.
 derive "$SRC/IMG_3384.jpeg" room-03 0 1200 2000
-derive "$SRC/IMG_4113.jpeg" room-04  0 1200 2000
+derive "$SRC/IMG_4113.jpeg" room-04  0 1200 2000   # East Side (not used on the page)
+derive "$SRC/IMG_2322.jpeg" northstar 0 1200 2000  # Camp Chautauqua
 # Bogart's (1179px source, so no 2000 version)
 derive "$SRC/IMG_6957.jpeg" bogarts 0 800 1179
 # The poster for media/bogarts-wonderlands.mp4 was made with:
