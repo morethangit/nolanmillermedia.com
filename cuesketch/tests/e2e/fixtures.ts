@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const DIR = join(import.meta.dirname, '../../test-results/fixtures');
@@ -35,7 +35,10 @@ export function wav(seconds: number, sampleRate = 44100): string {
     buf.writeInt16LE(s, 44 + i * 4);
     buf.writeInt16LE(s, 46 + i * 4);
   }
-  writeFileSync(file, buf);
+  // Write then rename, so a parallel worker never reads a half-written file.
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, buf);
+  renameSync(tmp, file);
   return file;
 }
 

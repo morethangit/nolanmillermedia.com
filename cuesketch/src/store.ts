@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { engine } from './audio/AudioEngine';
 import type { LoopRange } from './audio/clock';
 import { computePeaks, decodePeaks, encodePeaks, type Peaks } from './audio/peaks';
+import { setInflight, takeInflight } from './crash';
 import { runAnalysis, type AnalysisJob } from './analysis/client';
 import type { AnalysisResult } from './analysis/analyze';
 import {
@@ -125,6 +126,16 @@ export const useStore = create<State & Actions>()((set, get) => {
   let currentBuffer: AudioBuffer | null = null;
   let job: AnalysisJob | null = null;
   const skipAuto = new Set<string>(); // projects whose auto-analysis was cancelled or failed this session
+  // If the page died during risky work last time, don't repeat it automatically.
+  const died = takeInflight();
+  const skipRestore = died === 'safe' || !!died?.startsWith('open:');
+  let crashNotice: string | null = null;
+  if (died?.startsWith('analysis:')) {
+    skipAuto.add(died.slice(9));
+    crashNotice = 'Last time, the app stopped while analysing this song, so analysis is paused. Press Analyse to try again.';
+  } else if (died?.startsWith('open:')) {
+    crashNotice = 'Last time, the app stopped while opening a song, so it was not reopened. Open it from Projects.';
+  }
 
   // ── Autosave ──────────────────────────────────────────────────────────
   let saveTimer = 0;
@@ -264,10 +275,12 @@ export const useStore = create<State & Actions>()((set, get) => {
       if (auto && skipAuto.has(p.id)) return;
       const pid = p.id;
       set({ analyzing: { stage: 'Starting', fraction: 0 } });
+      setInflight(`analysis:${pid}`);
       job = runAnalysis(currentBuffer, beatsPerBar(p.timeSignature), (stage, fraction) => set({ analyzing: { stage, fraction } }));
       job.promise.then(
         (r) => {
           job = null;
+          setInflight(null);
           set({ analyzing: null });
           if (get().project?.id !== pid) return;
           get().edit((q) => applyAnalysis(q, r, duration()));
@@ -276,6 +289,7 @@ export const useStore = create<State & Actions>()((set, get) => {
         },
         (e: Error) => {
           job = null;
+          setInflight(null);
           set({ analyzing: null });
           skipAuto.add(pid);
           if (e.message !== 'cancelled') set({ error: `Analysis failed: ${e.message}` });
@@ -429,14 +443,20 @@ export const useStore = create<State & Actions>()((set, get) => {
         if (!row) throw new Error('That project no longer exists.');
         const p = migrate(row.doc);
         set({ loading: { name: p.title, stage: 'reading' } });
+        setInflight(`open:${id}`);
         const { buffer, song } = await openAudioFor(p);
+        setInflight(null);
         attach(p, buffer, song, row.lastBackupAt ?? null);
       } catch (e) {
+        setInflight(null);
         set({ loading: null, error: msg(e) });
       }
     },
 
     async restoreLast() {
+      if (crashNotice) set({ notice: crashNotice });
+      crashNotice = null;
+      if (skipRestore) return;
       if (get().project || get().loading) return;
       const id = await getMeta<string>('lastProjectId');
       if (id && (await getProject(id))) return get().openProject(id);

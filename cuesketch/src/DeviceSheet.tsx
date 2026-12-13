@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { clearErrors, errorReport, errors } from './crash';
 import { refreshStorage, requestPersist, useDevice, type SwState } from './device';
 import { formatBytes } from './platform';
 import { Sheet } from './Sheet';
@@ -55,6 +56,10 @@ export function DeviceSheet(props: { open: boolean; onClose: () => void; onCalib
             Calibrate
           </button>
         </dd>
+        <dt>Problems log</dt>
+        <dd data-testid="problems">
+          <ProblemsLog />
+        </dd>
         <dt>Theme</dt>
         <dd>
           <div className="seg" role="radiogroup" aria-label="Theme">
@@ -70,5 +75,36 @@ export function DeviceSheet(props: { open: boolean; onClose: () => void; onCalib
       </dl>
       <p className="note">Your audio and projects stay on this device. Nothing is uploaded.</p>
     </Sheet>
+  );
+}
+
+function ProblemsLog() {
+  const [list, setList] = useState(errors);
+  const [copied, setCopied] = useState(false);
+  if (!list.length) return <span className="muted">No errors recorded</span>;
+  return (
+    <>
+      {list.length} error{list.length > 1 ? 's' : ''}, latest: <span className="muted">{list[0]!.message}</span>{' '}
+      <button
+        className="btn small"
+        onClick={() =>
+          void navigator.clipboard.writeText(errorReport()).then(
+            () => setCopied(true),
+            () => {},
+          )
+        }
+      >
+        {copied ? 'Copied' : 'Copy'}
+      </button>{' '}
+      <button
+        className="btn small ghost"
+        onClick={() => {
+          clearErrors();
+          setList([]);
+        }}
+      >
+        Clear
+      </button>
+    </>
   );
 }

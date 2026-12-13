@@ -30,6 +30,16 @@
   Alt (Option) while dragging to skip it. Taps on the Mark button are **not** snapped, so live marks keep their
   real timing.
 
+### Fixes after review
+
+- Reported: the page went blank after a few seconds. I couldn't reproduce it in Chrome, so I added:
+  - **Error screen** instead of a blank page, showing the message, with Reload, "Reload without opening the
+    song" and Copy details.
+  - **Problems log** in the Device sheet (last 10 errors, with Copy and Clear).
+  - **Crash-loop guard**: if the page dies while opening or analysing a song (for example iOS closing a tab that
+    ran out of memory), the next launch doesn't repeat that step automatically and says so.
+- Test fixtures are written atomically, so parallel test workers no longer read half-written files.
+
 ### Deviations from the plan
 
 - **Own TypeScript DSP instead of essentia.js** (your choice). essentia.js is AGPL-3.0, which would cover the
