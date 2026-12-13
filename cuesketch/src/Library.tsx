@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatTime } from './audio/clock';
 import { formatBytes } from './platform';
+import { canLinkFiles, canPickFolder } from './storage/files';
 import { Sheet } from './Sheet';
 import { AUDIO_ACCEPT, useStore } from './store';
 
@@ -12,9 +13,12 @@ function ago(iso: string): string {
   return new Date(iso).toLocaleDateString();
 }
 
-export function Library(props: { open: boolean; onClose: () => void; onBackup: (id: string) => void }) {
+export function Library(props: { open: boolean; onClose: () => void; onBackup: (id: string) => void; onSave: (how: 'save' | 'saveAs' | 'folder' | 'chooseFolder') => void }) {
   const library = useStore((s) => s.library);
   const current = useStore((s) => s.project?.id);
+  const recent = useStore((s) => s.recentFiles);
+  const link = useStore((s) => s.fileLink);
+  const files = canLinkFiles();
   const st = useStore.getState();
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -22,22 +26,97 @@ export function Library(props: { open: boolean; onClose: () => void; onBackup: (
   const projRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (props.open) void st.refreshLibrary();
-  }, [props.open, st]);
+    if (!props.open) return;
+    // Read the store fresh here: `st` is a new object after every change, and refreshing sets state, so depending
+    // on it would refresh in a loop while the sheet is open.
+    const s = useStore.getState();
+    void s.refreshLibrary();
+    void s.refreshFiles();
+  }, [props.open]);
 
   const q = query.trim().toLowerCase();
-  const rows = q ? library.filter((r) => `${r.title} ${r.artist ?? ''}`.toLowerCase().includes(q)) : library;
+  const rows = q ? library.filter((r) => `${r.title} ${(r.songTitles ?? []).join(' ')}`.toLowerCase().includes(q)) : library;
 
   return (
     <Sheet open={props.open} onClose={props.onClose} title="Projects">
-      <div className="lib-actions">
-        <button className="btn primary" onClick={() => audioRef.current?.click()}>
-          New from a song…
-        </button>
-        <button className="btn" onClick={() => projRef.current?.click()}>
-          Import backup…
-        </button>
-      </div>
+      <section className="file-box" aria-label="Files">
+        <div className="lib-actions">
+          <button className="btn primary" onClick={() => audioRef.current?.click()}>
+            New from a song…
+          </button>
+          {files ? (
+            <button
+              className="btn"
+              onClick={() => {
+                props.onClose();
+                void st.openFile();
+              }}
+            >
+              Open file…
+            </button>
+          ) : (
+            <button className="btn" onClick={() => projRef.current?.click()}>
+              Open / import file…
+            </button>
+          )}
+        </div>
+        {current && (
+          <div className="lib-actions">
+            <button className="btn" onClick={() => props.onSave('save')}>
+              Save
+            </button>
+            {files && (
+              <button className="btn" onClick={() => props.onSave('saveAs')}>
+                Save as…
+              </button>
+            )}
+            {files && canPickFolder() && (
+              <button className="btn" onClick={() => props.onSave('folder')} title="Saves as “Project name.cuesketch” in the folder you choose (asked once)">
+                Save to folder
+              </button>
+            )}
+            {files && canPickFolder() && (
+              <button className="btn ghost small" onClick={() => props.onSave('chooseFolder')}>
+                Change folder…
+              </button>
+            )}
+          </div>
+        )}
+        <p className="muted small" data-testid="file-status">
+          {files
+            ? link
+              ? `This project saves to ${link.folder ? `${link.folder}/` : ''}${link.name}. Save (⌘S) updates that file; it never makes a copy.`
+              : 'Save picks a file once; after that, Save (⌘S) updates the same file.'
+            : 'This browser can’t keep writing to one file. Save shares or downloads “Project name.cuesketch” each time; when your Files app asks, choose Replace to keep one file.'}
+        </p>
+        {files && recent.length > 0 && (
+          <div className="recent">
+            <span className="label">Open recent</span>
+            <ul>
+              {recent.map((r, i) => (
+                <li key={`${r.name}${i}`}>
+                  <button
+                    className="recent-row"
+                    onClick={() => {
+                      props.onClose();
+                      void st.openRecent(i);
+                    }}
+                  >
+                    <strong>{r.title}</strong>
+                    <span className="muted small">
+                      {r.name} · {ago(r.at)}
+                    </span>
+                  </button>
+                  <button className="btn ghost small" aria-label={`Remove ${r.name} from recent`} onClick={() => void st.forgetRecent(i)}>
+                    ✕
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </section>
+      <span className="label">On this device</span>
       {library.length > 4 && (
         <input className="input" type="search" placeholder="Search projects" value={query} onChange={(e) => setQuery(e.target.value)} />
       )}
@@ -53,10 +132,17 @@ export function Library(props: { open: boolean; onClose: () => void; onBackup: (
             >
               <strong>{r.title}</strong>
               <span className="muted small">
-                {[r.artist, formatTime(r.durationSec, 0), `${r.sectionCount} sections`, `${r.markerCount} markers`, formatBytes(r.audioBytes)]
+                {[
+                  r.songCount > 1 ? `${r.songCount} songs` : null,
+                  formatTime(r.durationSec, 0),
+                  `${r.sectionCount} sections`,
+                  `${r.markerCount} markers`,
+                  formatBytes(r.audioBytes),
+                ]
                   .filter(Boolean)
                   .join(' · ')}
               </span>
+              {r.songCount > 1 && <span className="small lib-songs">{r.songTitles.join(' · ')}</span>}
               <span className="muted small">
                 Edited {ago(r.updatedAt)} · {r.lastBackupAt ? `backed up ${ago(r.lastBackupAt)}` : 'never backed up'}
               </span>
@@ -67,7 +153,7 @@ export function Library(props: { open: boolean; onClose: () => void; onBackup: (
             {expanded === r.id && (
               <div className="lib-more">
                 <button className="btn small" onClick={() => props.onBackup(r.id)}>
-                  Back up…
+                  Save a copy…
                 </button>
                 <button className="btn small" onClick={() => void st.duplicateProject(r.id)}>
                   Duplicate
@@ -88,8 +174,8 @@ export function Library(props: { open: boolean; onClose: () => void; onBackup: (
         {!rows.length && <li className="muted">{q ? 'No matches.' : 'No projects yet. Start one from a song.'}</li>}
       </ul>
       <p className="note">
-        Projects live on this device. The Home Screen app and Safari keep separate storage; use Back up and Import backup to
-        move projects between them or to another device.
+        Projects are saved on this device automatically as you work. Files (.cuesketch, with the audio inside) are for
+        backups and for moving a project to another device. The Home Screen app and Safari keep separate storage.
       </p>
       <input
         ref={audioRef}

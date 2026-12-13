@@ -1,4 +1,4 @@
-import { SCHEMA, type MarkerKind, type Project, type Section, type SectionLabel } from './types';
+import { SCHEMA, type MarkerKind, type Project, type ProjectDoc, type Section, type SectionLabel, type SongDoc } from './types';
 import type { AssetRef } from '../storage/assets';
 
 export const uid = (): string =>
@@ -46,23 +46,88 @@ export function titleFromFile(name: string): string {
   return name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim() || 'Untitled song';
 }
 
-export function newProject(mix: AssetRef): Project {
+export function newSong(mix?: AssetRef, title?: string): SongDoc {
+  return {
+    id: uid(),
+    title: title ?? (mix ? titleFromFile(mix.name) : 'Untitled song'),
+    timeSignature: [4, 4],
+    downbeatOffset: 0,
+    audio: { ...(mix ? { mix } : {}), stems: [] },
+    sections: [],
+    markers: [],
+  };
+}
+
+export function newProjectDoc(mix?: AssetRef, title?: string): ProjectDoc {
   const now = new Date().toISOString();
+  const song = newSong(mix);
   return {
     schema: SCHEMA,
     id: uid(),
-    title: titleFromFile(mix.name),
+    title: title ?? song.title,
     createdAt: now,
     updatedAt: now,
-    timeSignature: [4, 4],
-    downbeatOffset: 0,
-    audio: { mix, stems: [] },
-    sections: [],
-    markers: [],
-    layers: [],
+    songs: [song],
+    currentSongId: song.id,
     palettes: [],
     themes: [],
+    layers: [],
   };
+}
+
+/** The editor's view of one song in a project (the current one by default). */
+export function viewOf(doc: ProjectDoc, songId = doc.currentSongId): Project {
+  const song = doc.songs.find((s) => s.id === songId) ?? doc.songs[0]!;
+  const { id: sid, ...fields } = song;
+  return {
+    ...fields,
+    schema: SCHEMA,
+    id: doc.id,
+    songId: sid,
+    projectTitle: doc.title,
+    createdAt: doc.createdAt,
+    updatedAt: doc.updatedAt,
+    palettes: doc.palettes,
+    themes: doc.themes,
+    layers: doc.layers,
+  };
+}
+
+/** Write an edited view back into its project. */
+export function mergeView(doc: ProjectDoc, v: Project): ProjectDoc {
+  const song: SongDoc = {
+    id: v.songId,
+    title: v.title,
+    ...(v.artist !== undefined ? { artist: v.artist } : {}),
+    timeSignature: v.timeSignature,
+    downbeatOffset: v.downbeatOffset,
+    audio: v.audio,
+    ...(v.analysis ? { analysis: v.analysis } : {}),
+    sections: v.sections,
+    markers: v.markers,
+    ...(v.notes !== undefined ? { notes: v.notes } : {}),
+  };
+  const has = doc.songs.some((s) => s.id === v.songId);
+  return {
+    ...doc,
+    title: v.projectTitle,
+    updatedAt: v.updatedAt,
+    currentSongId: v.songId,
+    songs: has ? doc.songs.map((s) => (s.id === v.songId ? song : s)) : [...doc.songs, song],
+    palettes: v.palettes,
+    themes: v.themes,
+    layers: v.layers,
+  };
+}
+
+/** A single-song project, viewed: handy for tests and new imports. */
+export function newProject(mix: AssetRef): Project {
+  return viewOf(newProjectDoc(mix));
+}
+
+/** Every audio asset a project uses. */
+export function projectAssets(doc: ProjectDoc): AssetRef[] {
+  return doc.songs.flatMap((s) => [s.audio.mix, ...s.audio.stems.map((x) => x.asset)]).filter((a): a is AssetRef => !!a);
 }
 
 export function newSection(label: SectionLabel, start: number, end: number): Section {
@@ -91,7 +156,7 @@ export class NewerSchemaError extends Error {}
  * Bring any saved project up to the current schema. Refuses files from a newer app version
  * rather than silently dropping data it doesn't understand.
  */
-export function migrate(raw: unknown): Project {
+export function migrate(raw: unknown): ProjectDoc {
   if (!raw || typeof raw !== 'object') throw new Error('Not a CueSketch project file.');
   const p = raw as Record<string, unknown>;
   const schema = typeof p.schema === 'number' ? p.schema : NaN;
@@ -100,24 +165,60 @@ export function migrate(raw: unknown): Project {
     throw new NewerSchemaError(
       `This project was saved by a newer version of CueSketch (format ${schema}; this app reads up to ${SCHEMA}). Update the app and try again.`,
     );
-  // Future: `if (schema === 1) p = v1to2(p)` …
-  if (typeof p.id !== 'string' || !Array.isArray(p.sections) || !Array.isArray(p.markers))
-    throw new Error('This project file is damaged (missing id, sections or markers).');
-  const proj = p as unknown as Project;
-  return {
-    ...proj,
-    title: proj.title || 'Untitled song',
-    timeSignature: proj.timeSignature ?? [4, 4],
-    downbeatOffset: proj.downbeatOffset ?? 0,
-    audio: { ...proj.audio, stems: proj.audio?.stems ?? [] },
-    palettes: proj.palettes ?? [],
-    themes: proj.themes ?? [],
-    layers: proj.layers ?? [],
-    sections: proj.sections.map((s) => ({
+  if (typeof p.id !== 'string') throw new Error('This project file is damaged (no id).');
+  let doc: ProjectDoc;
+  if (schema === 1) {
+    // One song per project: wrap it. The song keeps the project's id so links to it stay stable.
+    if (!Array.isArray(p.sections) || !Array.isArray(p.markers)) throw new Error('This project file is damaged (missing sections or markers).');
+    const v1 = p as Record<string, never> & { id: string; title?: string; createdAt?: string; updatedAt?: string };
+    const song = {
+      id: v1.id,
+      title: v1.title || 'Untitled song',
+      artist: v1.artist,
+      timeSignature: v1.timeSignature,
+      downbeatOffset: v1.downbeatOffset,
+      audio: v1.audio,
+      analysis: v1.analysis,
+      sections: v1.sections,
+      markers: v1.markers,
+      notes: v1.notes,
+    } as unknown as SongDoc;
+    doc = {
+      schema: 2,
+      id: v1.id,
+      title: v1.title || 'Untitled project',
+      createdAt: v1.createdAt ?? new Date().toISOString(),
+      updatedAt: v1.updatedAt ?? new Date().toISOString(),
+      songs: [song],
+      currentSongId: song.id,
+      palettes: v1.palettes ?? [],
+      themes: v1.themes ?? [],
+      layers: v1.layers ?? [],
+    };
+  } else {
+    if (!Array.isArray(p.songs) || !p.songs.length) throw new Error('This project file is damaged (no songs).');
+    doc = p as unknown as ProjectDoc;
+  }
+  const songs = doc.songs.map((s) => {
+    if (!Array.isArray(s.sections) || !Array.isArray(s.markers)) throw new Error('This project file is damaged (missing sections or markers).');
+    return {
       ...s,
-      themeIds: s.themeIds ?? [],
-      intensity: s.intensity ?? 50,
-      accepted: s.accepted ?? true,
-    })),
+      title: s.title || 'Untitled song',
+      timeSignature: s.timeSignature ?? [4, 4],
+      downbeatOffset: s.downbeatOffset ?? 0,
+      audio: { ...s.audio, stems: s.audio?.stems ?? [] },
+      sections: s.sections.map((x) => ({ ...x, themeIds: x.themeIds ?? [], intensity: x.intensity ?? 50, accepted: x.accepted ?? true })),
+    } as SongDoc;
+  });
+  for (const s of songs) for (const k of Object.keys(s) as (keyof SongDoc)[]) if (s[k] === undefined) delete s[k];
+  return {
+    ...doc,
+    schema: 2,
+    title: doc.title || 'Untitled project',
+    songs,
+    currentSongId: songs.some((s) => s.id === doc.currentSongId) ? doc.currentSongId : songs[0]!.id,
+    palettes: doc.palettes ?? [],
+    themes: doc.themes ?? [],
+    layers: doc.layers ?? [],
   };
 }

@@ -4,7 +4,7 @@ import type { AssetRef } from '../storage/assets';
 
 export type { AssetRef };
 
-export const SCHEMA = 1;
+export const SCHEMA = 2;
 
 export type StemKind = 'vocals' | 'drums' | 'bass' | 'keys' | 'guitar' | 'other' | 'click' | 'custom';
 
@@ -100,21 +100,51 @@ export type Theme = {
   description?: string;
 };
 
-export type Project = {
-  schema: 1;
+/** One song in a project: its audio, analysis and plan. */
+export type SongDoc = {
   id: string;
   title: string;
   artist?: string;
-  createdAt: string;
-  updatedAt: string;
   timeSignature: [number, number];
   downbeatOffset: number;
   audio: { mix?: AssetRef; stems: Stem[] };
   analysis?: Analysis;
   sections: Section[];
   markers: Marker[];
-  layers: MarkerLayer[];
+  notes?: string;
+};
+
+/**
+ * What is stored and saved: a project (a set, a show) holding one or more songs, with palettes, themes and marker
+ * layers shared by all of them. Schema 2; schema-1 files held exactly one song and are migrated.
+ */
+export type ProjectDoc = {
+  schema: 2;
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  songs: SongDoc[];
+  currentSongId: string;
   palettes: Palette[];
   themes: Theme[];
+  layers: MarkerLayer[];
   notes?: string;
+};
+
+/**
+ * The working view the editor uses: the open song's fields, plus the project's shared palettes, themes and layers.
+ * `id` is the project's id; `songId` is the song's. The store merges edits back into the ProjectDoc.
+ */
+export type Project = Omit<SongDoc, 'id' | 'notes'> & {
+  schema: 2;
+  id: string;
+  songId: string;
+  projectTitle: string;
+  createdAt: string;
+  updatedAt: string;
+  palettes: Palette[];
+  themes: Theme[];
+  layers: MarkerLayer[];
+  notes?: string; // the song's notes
 };

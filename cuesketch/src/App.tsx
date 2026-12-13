@@ -11,6 +11,7 @@ import { Library } from './Library';
 import { TapTempoSheet } from './TapTempoSheet';
 import { PaletteSheet } from './palette/PaletteSheet';
 import { LayersSheet } from './LayersSheet';
+import { SongsSheet } from './SongsSheet';
 import { Readout } from './Readout';
 import { textOn } from './color/color';
 import { AUDIO_ACCEPT, needsBackup, useStore } from './store';
@@ -18,7 +19,7 @@ import { Timeline } from './timeline/Timeline';
 import { Toolbar } from './Toolbar';
 
 const STAGE_TEXT = { reading: 'Opening', decoding: 'Decoding audio', waveform: 'Drawing waveform', saving: 'Saving' } as const;
-type SheetName = 'install' | 'device' | 'library' | 'backup' | 'calibrate' | 'tap' | 'palettes' | 'layers' | null;
+type SheetName = 'install' | 'device' | 'library' | 'backup' | 'calibrate' | 'tap' | 'palettes' | 'layers' | 'songs' | null;
 
 export function App() {
   const d = useDevice();
@@ -30,6 +31,8 @@ export function App() {
   const notice = useStore((s) => s.notice);
   const playing = useStore((s) => s.playing);
   const activeLayerId = useStore((s) => s.activeLayer);
+  const songCount = useStore((s) => s.doc?.songs.length ?? 0);
+  const songIndex = useStore((s) => s.doc?.songs.findIndex((x) => x.id === s.project?.songId) ?? 0);
   const activeLayer = project?.layers.find((l) => l.id === activeLayerId);
   const lastBackupAt = useStore((s) => s.lastBackupAt);
   const libraryCount = useStore((s) => s.library.length);
@@ -46,12 +49,36 @@ export function App() {
     setSheet('backup');
   };
   const st = useStore.getState();
+  const doSave = async (how?: 'save' | 'saveAs' | 'folder' | 'chooseFolder') => {
+    const r = await useStore.getState().save(how);
+    if (r === 'share') openBackup();
+    return r;
+  };
+  const doSaveRef = useRef(doSave);
+  doSaveRef.current = doSave;
+  const updatedAt = useStore((s) => s.doc?.updatedAt);
+  const saving = useStore((s) => s.saving);
+  const fileLink = useStore((s) => s.fileLink);
+  const unsaved = !!updatedAt && (!lastBackupAt || updatedAt > lastBackupAt);
+
+  // ⌘S / Ctrl+S saves (even while typing in a field); ⇧⌘S is Save as.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 's' || e.altKey) return;
+      e.preventDefault();
+      if (!useStore.getState().doc || document.querySelector('dialog[open]')) return;
+      void doSaveRef.current(e.shiftKey ? 'saveAs' : 'save');
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, []);
 
   useEffect(() => {
-    void st.restoreLast();
-    void st.refreshLibrary();
-    void st.loadPaletteLibrary();
-  }, [st]);
+    const s = useStore.getState();
+    void s.restoreLast();
+    void s.refreshLibrary();
+    void s.loadPaletteLibrary();
+  }, []);
 
   // Drag and drop anywhere: audio starts a project, a .cuesketch/.json imports one.
   useEffect(() => {
@@ -75,8 +102,17 @@ export function App() {
       const files = [...(e.dataTransfer?.files ?? [])];
       const proj = files.find((x) => /\.(cuesketch|json|zip)$/i.test(x.name));
       if (proj) return void useStore.getState().importProject(proj);
-      const f = files.find((x) => x.type.startsWith('audio/') || /\.(mp3|wav|aiff?|m4a|aac|flac|ogg|opus|mp4)$/i.test(x.name));
-      if (f) void useStore.getState().importAudio(f);
+      const audio = files.filter((x) => x.type.startsWith('audio/') || /\.(mp3|wav|aiff?|m4a|aac|flac|ogg|opus|mp4)$/i.test(x.name));
+      if (!audio.length) return;
+      const s = useStore.getState();
+      const n = audio.length;
+      if (s.doc && confirm(`Add ${n > 1 ? `these ${n} songs` : `“${audio[0]!.name}”`} to “${s.doc.title}”?\n\nOK adds to this project. Cancel starts a new project.`))
+        void s.addSongs(audio);
+      else if (n > 1) void (async () => {
+        await s.importAudio(audio[0]!);
+        await useStore.getState().addSongs(audio.slice(1));
+      })();
+      else void s.importAudio(audio[0]!);
     };
     addEventListener('dragenter', enter);
     addEventListener('dragleave', leave);
@@ -95,6 +131,7 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t.closest('input, select, textarea, [contenteditable], dialog')) return;
+      if (e.defaultPrevented || document.querySelector('dialog[open]')) return; // a sheet is open
       const s = useStore.getState();
       if (!s.project) return;
       const mod = e.metaKey || e.ctrlKey;
@@ -120,6 +157,16 @@ export function App() {
         ArrowLeft: () => s.skip(e.shiftKey ? -1 : -5),
         ArrowRight: () => s.skip(e.shiftKey ? 1 : 5),
         Home: () => s.seek(0),
+        PageUp: () => {
+          const d = s.doc!;
+          const i = d.songs.findIndex((x) => x.id === s.project!.songId);
+          if (i > 0) void s.openSong(d.songs[i - 1]!.id);
+        },
+        PageDown: () => {
+          const d = s.doc!;
+          const i = d.songs.findIndex((x) => x.id === s.project!.songId);
+          if (i < d.songs.length - 1) void s.openSong(d.songs[i + 1]!.id);
+        },
         '=': () => s.zoom(1.6),
         '+': () => s.zoom(1.6),
         '-': () => s.zoom(1 / 1.6),
@@ -167,12 +214,32 @@ export function App() {
           {nudge && <span className="dot warn" title="Not backed up" />}
         </button>
         <div className="song">
-          <span className="song-title" title={project?.title}>
-            {project ? project.title : 'No song loaded'}
-          </span>
+          {project ? (
+            <button className="song-switch" onClick={() => setSheet('songs')} aria-label={`Songs in ${project.projectTitle}: ${project.title}`} title="Songs in this project">
+              {(songCount > 1 || project.projectTitle !== project.title) && <span className="proj-title">{project.projectTitle}</span>}
+              <span className="song-title">
+                {songCount > 1 && <span className="muted">{songIndex + 1}/{songCount} </span>}
+                {project.title} ▾
+              </span>
+            </button>
+          ) : (
+            <span className="song-title">No song loaded</span>
+          )}
         </div>
         <Readout />
         <nav className="actions">
+          {project && (
+            <button
+              className={`btn save-btn ${unsaved ? 'unsaved' : ''}`}
+              onClick={() => void doSave()}
+              disabled={saving}
+              title={fileLink ? `Save to ${fileLink.name} (⌘S)` : 'Save the project to a file (⌘S)'}
+              aria-label={unsaved ? 'Save (unsaved changes)' : 'Save'}
+            >
+              {saving ? 'Saving…' : 'Save'}
+              {unsaved && !saving && <span className="dot warn" aria-hidden />}
+            </button>
+          )}
           {!d.standalone && (
             <button className="btn" onClick={() => setSheet('install')}>
               Install
@@ -201,7 +268,7 @@ export function App() {
               </p>
             </div>
             <Inspector
-            onBackup={() => openBackup()}
+            onBackup={() => void doSave()}
             onTapTempo={() => setSheet('tap')}
             onPalettes={(id) => {
               setPaletteEdit(id ?? null);
@@ -360,11 +427,12 @@ export function App() {
 
       <InstallSheet open={sheet === 'install'} onClose={close} />
       <DeviceSheet open={sheet === 'device'} onClose={close} onCalibrate={() => setSheet('calibrate')} />
-      <Library open={sheet === 'library'} onClose={close} onBackup={(id) => openBackup(id)} />
+      <Library open={sheet === 'library'} onClose={close} onBackup={(id) => openBackup(id)} onSave={(how) => void doSave(how).then((r) => r === 'saved' && close())} />
       <BackupSheet open={sheet === 'backup'} projectId={backupId} onClose={close} />
       <CalibrateSheet open={sheet === 'calibrate'} onClose={close} />
       <TapTempoSheet open={sheet === 'tap'} onClose={close} />
       <LayersSheet open={sheet === 'layers'} onClose={close} />
+      <SongsSheet open={sheet === 'songs'} onClose={close} />
       <PaletteSheet open={sheet === 'palettes'} onClose={close} editId={paletteEdit} />
     </div>
   );

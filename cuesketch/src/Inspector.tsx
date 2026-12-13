@@ -324,6 +324,7 @@ function MarkerPanel({ project, m, onPalettes }: { project: Project; m: Marker; 
 function SongPanel({ project, onBackup, onTapTempo }: { project: Project; onBackup: () => void; onTapTempo: () => void }) {
   const edit = useStore((x) => x.edit);
   const lastBackupAt = useStore((s) => s.lastBackupAt);
+  const fileLink = useStore((s) => s.fileLink);
   const st = useStore.getState();
   const nudge = needsBackup(project, lastBackupAt);
   return (
@@ -338,7 +339,7 @@ function SongPanel({ project, onBackup, onTapTempo }: { project: Project; onBack
       </header>
       <AnalysisPanel project={project} onTapTempo={onTapTempo} />
       <label className="field">
-        <span className="label">Title</span>
+        <span className="label">Song title</span>
         <input
           className="input"
           value={project.title}
@@ -368,14 +369,18 @@ function SongPanel({ project, onBackup, onTapTempo }: { project: Project; onBack
       </label>
       <div className={`backup ${nudge ? 'nudge' : ''}`}>
         <div>
-          <strong>Backup</strong>
+          <strong>Project file</strong>
           <div className="small" data-testid="last-backup">
-            {lastBackupAt ? `Last backup ${new Date(lastBackupAt).toLocaleString()}` : 'Never backed up'}
+            {fileLink
+              ? `${fileLink.name}, saved ${new Date(fileLink.savedAt).toLocaleString()}`
+              : lastBackupAt
+                ? `Last saved to a file ${new Date(lastBackupAt).toLocaleString()}`
+                : 'Not saved to a file yet'}
           </div>
-          {nudge && <div className="small">Browsers can clear storage. Save a backup to Files or a drive.</div>}
+          {nudge && <div className="small">Changes are kept on this device, but browsers can clear storage. Save to a file now and then.</div>}
         </div>
         <button className={`btn ${nudge ? 'primary' : ''}`} onClick={onBackup}>
-          Back up…
+          Save
         </button>
       </div>
       <p className="muted small">

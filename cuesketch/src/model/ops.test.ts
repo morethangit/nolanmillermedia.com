@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { migrate, NewerSchemaError, newProject, sectionNames } from './project';
+import { mergeView, migrate, NewerSchemaError, newProject, newProjectDoc, newSong, sectionNames, viewOf } from './project';
 import {
   addMarker, deleteSection, effectiveLook, linkSection, mergeWithNext, moveBoundary, nextMarker, prevMarker,
   sectionAt, setLabel, splitAt, updateMarker, updateSection,
@@ -100,12 +100,46 @@ describe('markers', () => {
 });
 
 describe('migrate', () => {
+  const asset = { sha256: 'x', name: 'Song.wav', mime: 'audio/wav', durationSec: D, sampleRate: 44100, bytes: 1 };
   it('accepts current, refuses newer and junk', () => {
-    const p = base();
-    expect(migrate(JSON.parse(JSON.stringify(p))).id).toBe(p.id);
-    expect(() => migrate({ ...p, schema: 2 })).toThrow(NewerSchemaError);
+    const d = newProjectDoc(asset);
+    expect(migrate(JSON.parse(JSON.stringify(d)))).toEqual(d);
+    expect(() => migrate({ ...d, schema: 3 })).toThrow(NewerSchemaError);
     expect(() => migrate({ hello: 1 })).toThrow(/Not a CueSketch/);
+    expect(() => migrate({ ...d, songs: [] })).toThrow(/no songs/);
     expect(() => migrate(null)).toThrow();
+  });
+  it('wraps a schema-1 (one song) project as a project with one song', () => {
+    const v1 = {
+      schema: 1, id: 'p1', title: 'Way Maker', artist: 'Sinach', createdAt: 'a', updatedAt: 'b', timeSignature: [6, 8], downbeatOffset: 0.4,
+      audio: { mix: asset, stems: [] }, sections: [{ id: 's', label: 'verse', start: 0, end: D, color: '#fff' }], markers: [],
+      palettes: [{ id: 'pal', name: 'P', source: 'manual', colors: [] }], themes: [],
+    };
+    const d = migrate(v1);
+    expect(d.schema).toBe(2);
+    expect(d.title).toBe('Way Maker');
+    expect(d.songs).toHaveLength(1);
+    expect(d.songs[0]).toMatchObject({ id: 'p1', title: 'Way Maker', artist: 'Sinach', timeSignature: [6, 8], downbeatOffset: 0.4 });
+    expect(d.songs[0]!.sections[0]).toMatchObject({ themeIds: [], intensity: 50, accepted: true });
+    expect(d.palettes).toHaveLength(1);
+    expect(d.layers).toEqual([]);
+    expect(d.currentSongId).toBe('p1');
+  });
+  it('the editor view round-trips, and edits land in the right song with shared palettes', () => {
+    let d = newProjectDoc(asset, 'Sunday set');
+    d = { ...d, songs: [...d.songs, newSong({ ...asset, sha256: 'y', name: 'Second.wav' })] };
+    const second = d.songs[1]!.id;
+    expect(mergeView(d, viewOf(d))).toEqual(d);
+    let v = viewOf(d, second);
+    expect(v.title).toBe('Second');
+    expect(v.projectTitle).toBe('Sunday set');
+    v = splitAt(v, 50, D).project;
+    v = { ...v, palettes: [{ id: 'pal', name: 'P', source: 'manual', colors: [] }] };
+    d = mergeView(d, v);
+    expect(d.songs[0]!.sections).toHaveLength(0);
+    expect(d.songs[1]!.sections).toHaveLength(2);
+    expect(viewOf(d, d.songs[0]!.id).palettes).toHaveLength(1);
+    expect(d.currentSongId).toBe(second);
   });
 });
 

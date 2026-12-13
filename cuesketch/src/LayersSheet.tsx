@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { addLayer, deleteLayer, moveLayer, updateLayer } from './model/ops';
 import { KIND_NAMES } from './model/project';
 import { MARKER_KINDS, type MarkerKind } from './model/types';
@@ -11,6 +11,7 @@ export function LayersSheet(props: { open: boolean; onClose: () => void }) {
   const active = useStore((s) => s.activeLayer);
   const st = useStore.getState();
   const [name, setName] = useState('');
+  const nameRef = useRef<HTMLInputElement>(null);
   if (!project) return null;
   const count = (id: string | null) => project.markers.filter((m) => (id ? m.layerId === id : !m.layerId || !project.layers.some((l) => l.id === m.layerId))).length;
 
@@ -25,6 +26,7 @@ export function LayersSheet(props: { open: boolean; onClose: () => void }) {
     });
     st.setActiveLayer(id);
     setName('');
+    nameRef.current?.focus();
   };
 
   return (
@@ -92,7 +94,7 @@ export function LayersSheet(props: { open: boolean; onClose: () => void }) {
           add();
         }}
       >
-        <input className="input grow" placeholder="New layer, e.g. Snare" value={name} onChange={(e) => setName(e.target.value)} aria-label="New layer name" />
+        <input ref={nameRef} className="input grow" placeholder="New layer, e.g. Snare" value={name} onChange={(e) => setName(e.target.value)} aria-label="New layer name" />
         <button className="btn primary" disabled={!name.trim()}>
           Add layer
         </button>

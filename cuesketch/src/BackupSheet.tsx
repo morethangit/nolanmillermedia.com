@@ -47,7 +47,7 @@ export function BackupSheet(props: { open: boolean; projectId?: string; onClose:
   }
 
   return (
-    <Sheet open={props.open} onClose={props.onClose} title="Back up project">
+    <Sheet open={props.open} onClose={props.onClose} title="Save a copy">
       {!built && (
         <div className="choices">
           <button className="choice" disabled={!!busy} onClick={() => void build('bundle')}>

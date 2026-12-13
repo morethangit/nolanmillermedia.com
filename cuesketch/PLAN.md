@@ -251,6 +251,11 @@ Beyond the backup bundle, exports turn the plan into something usable at a progr
 | Standard MIDI file | Tempo map, marker meta events, and one note per marker on a chosen channel | DAWs; candidate for MultiTracks Playback MIDI cues (mapping to verify) |
 | Palette files | JSON and a PNG swatch card per palette | Reference; sharing looks with the team |
 
+> **Changes since this plan (requested during the build; details in CHANGELOG.md):** a project now holds several
+> songs (schema 2: `songs[]` plus shared palettes, themes and marker layers); markers can sit on named, coloured
+> layers; and projects can be saved to one linked `.cuesketch` file (Save, Save as, Save to folder, Open recent) in
+> desktop Chrome and Edge, with share/download under a stable name elsewhere.
+
 ## Build phases
 
 Eight phases, each ending in a demo on desktop and an installed iPhone; backup export lands in Phase 2 because a local-first app with no backup can lose work.

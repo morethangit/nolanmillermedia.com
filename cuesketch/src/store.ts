@@ -12,11 +12,12 @@ import {
 import {
   acceptAll, addMarker, deleteMarker, deleteSection, ensurePalette, nextMarker, prevMarker, sectionAt, setLook, splitAt, updateLayer, updateMarker, visibleMarkers,
 } from './model/ops';
-import { migrate, newProject, uid } from './model/project';
-import type { Analysis, MarkerKind, Palette, Project } from './model/types';
+import { mergeView, newProjectDoc, newSong, projectAssets, uid, viewOf } from './model/project';
+import type { Analysis, MarkerKind, Palette, Project, ProjectDoc } from './model/types';
 import { audioPath, extOf, peaksPath, readFile, sha256, writeFile, type AssetRef } from './storage/assets';
 import { exportBundle, exportPlan, importProjectFile } from './storage/bundle';
-import { deleteProject, getMeta, getProject, listProjects, markBackedUp, saveProject, setMeta, type ProjectRow } from './storage/db';
+import * as files from './storage/files';
+import { collectAudio, deleteProject, docOf, getMeta, getProject, listProjects, markBackedUp, saveProject, setMeta, type ProjectRow } from './storage/db';
 import { clampView, fitView, follow as followView, zoomAt, type View } from './timeline/view';
 
 export type Song = { asset: AssetRef; peaks: Peaks; peaksFrom: 'cache' | 'computed' };
@@ -29,6 +30,9 @@ const SNAP_KEY = 'cuesketch.snap';
 const OLD_LAST_SONG = 'cuesketch.lastSong'; // Phase 1
 
 type State = {
+  /** The open project as stored: all its songs. */
+  doc: ProjectDoc | null;
+  /** The open song, as the editor sees it (see Project in types.ts). */
   project: Project | null;
   song: Song | null;
   /** project is open but its audio isn't on this device (plan-only import) */
@@ -51,6 +55,12 @@ type State = {
   following: boolean;
   analyzing: { stage: string; fraction: number } | null;
   snap: SnapMode;
+  /** Which project fileLink describes. */
+  fileLinkFor: string | null;
+  /** The file on disk this project saves to (desktop Chrome/Edge), if any. */
+  fileLink: { name: string; savedAt: string; folder?: string } | null;
+  recentFiles: files.RecentFile[];
+  saving: boolean;
   /** Marker layer that Mark / M adds to; null = the general row. */
   activeLayer: string | null;
   /** Palettes saved across projects (Dexie meta 'paletteLibrary'). */
@@ -82,9 +92,23 @@ type Actions = {
   /** Snap a time per the current mode. `what` decides which modes apply; Alt (`bypass`) skips snapping. */
   snapT(t: number, what: 'marker' | 'edge', bypass?: boolean): number;
 
+  /**
+   * Save the project to its file. 'share' means this browser can't write files: show the share/download sheet.
+   */
+  save(how?: 'save' | 'saveAs' | 'folder' | 'chooseFolder'): Promise<'saved' | 'cancelled' | 'share'>;
+  openFile(): Promise<void>;
+  openRecent(i: number): Promise<void>;
+  forgetRecent(i: number): Promise<void>;
+  refreshFiles(): Promise<void>;
   importAudio(file: File): Promise<void>;
+  /** Add songs to the open project (or start one), and open the first one added. */
+  addSongs(files: File[]): Promise<void>;
+  openSong(songId: string): Promise<void>;
+  removeSong(songId: string): Promise<void>;
+  moveSong(songId: string, dir: -1 | 1): void;
+  renameProject(title: string): void;
   relinkAudio(file: File): Promise<void>;
-  openProject(id: string): Promise<void>;
+  openProject(id: string, songId?: string): Promise<void>;
   restoreLast(): Promise<void>;
   refreshLibrary(): Promise<void>;
   duplicateProject(id: string): Promise<void>;
@@ -159,8 +183,8 @@ export const useStore = create<State & Actions>()((set, get) => {
   async function flush() {
     clearTimeout(saveTimer);
     saveTimer = 0;
-    const p = get().project;
-    if (p) await saveProject(p).catch((e) => set({ error: `Couldn't save: ${msg(e)}` }));
+    const d = get().doc;
+    if (d) await saveProject(d).catch((e) => set({ error: `Couldn't save: ${msg(e)}` }));
   }
   function scheduleSave() {
     clearTimeout(saveTimer);
@@ -222,7 +246,10 @@ export const useStore = create<State & Actions>()((set, get) => {
     return { asset, buffer, song: { asset, peaks, peaksFrom } };
   }
 
-  function attach(project: Project, buffer: AudioBuffer | null, song: Song | null, lastBackupAt: string | null) {
+  function attach(doc: ProjectDoc, songId: string, buffer: AudioBuffer | null, song: Song | null, lastBackupAt: string | null) {
+    const project = viewOf(doc, songId);
+    const moved = doc.currentSongId !== project.songId;
+    doc = { ...doc, currentSongId: project.songId };
     engine.pause();
     job?.cancel();
     currentBuffer = buffer;
@@ -231,6 +258,7 @@ export const useStore = create<State & Actions>()((set, get) => {
     engine.setRate(get().rate);
     const d = buffer?.duration ?? project.audio.mix?.durationSec ?? 0;
     set({
+      doc,
       project,
       song,
       audioMissing: !buffer,
@@ -249,8 +277,23 @@ export const useStore = create<State & Actions>()((set, get) => {
         : null,
     });
     coalesceKey = null;
+    if (moved) scheduleSave(); // remember which song was open
+    if (doc.id !== get().fileLinkFor) void get().refreshFiles();
     void setMeta('lastProjectId', project.id);
     if (buffer && !project.analysis) setTimeout(() => get().analyze(true), 50);
+  }
+
+  /** Open one song of a project: load its audio (if this device has it) and show it. */
+  async function openSongOf(doc: ProjectDoc, songId: string, lastBackupAt: string | null) {
+    const v = viewOf(doc, songId);
+    set({ loading: { name: v.title, stage: 'reading' } });
+    setInflight(`open:${doc.id}`);
+    try {
+      const { buffer, song } = await openAudioFor(v);
+      attach(doc, v.songId, buffer, song, lastBackupAt);
+    } finally {
+      setInflight(null);
+    }
   }
 
   async function openAudioFor(p: Project): Promise<{ buffer: AudioBuffer | null; song: Song | null }> {
@@ -262,9 +305,37 @@ export const useStore = create<State & Actions>()((set, get) => {
     return { buffer: r.buffer, song: { ...r.song, asset: mix } };
   }
 
+  /**
+   * Open a project file the user chose to open (not "import a backup"): if this device has the same project, the
+   * newer of the two wins, so opening your own file never makes a second copy.
+   */
+  async function openProjectFromFile(file: File): Promise<string | null> {
+    await flush();
+    set({ loading: { name: file.name, stage: 'reading' }, error: null });
+    try {
+      const { project, missing } = await importProjectFile(file);
+      const existing = await getProject(project.id);
+      if (existing && existing.updatedAt > project.updatedAt) {
+        set({ loading: null, notice: 'This device has newer changes than the file, so it opened those. Save to update the file.' });
+      } else {
+        await saveProject(project);
+        set({ loading: null });
+        if (get().doc?.id === project.id) set({ doc: null, project: null }); // reload the open copy from the file
+        if (missing) set({ notice: `${missing} song${missing > 1 ? 's' : ''} in this file have no audio: open each to re-link it.` });
+      }
+      await get().refreshLibrary();
+      await get().openProject(project.id);
+      return project.id;
+    } catch (e) {
+      set({ loading: null, error: msg(e) });
+      return null;
+    }
+  }
+
   const duration = () => get().song?.asset.durationSec ?? get().project?.audio.mix?.durationSec ?? 0;
 
   return {
+    doc: null,
     project: null,
     song: null,
     audioMissing: false,
@@ -286,6 +357,10 @@ export const useStore = create<State & Actions>()((set, get) => {
     following: true,
     analyzing: null,
     paletteLibrary: [],
+    fileLink: null,
+    fileLinkFor: null,
+    recentFiles: [],
+    saving: false,
     activeLayer: null,
     snap: ((localStorage.getItem(SNAP_KEY) as SnapMode | null) ?? 'beat'),
 
@@ -347,8 +422,8 @@ export const useStore = create<State & Actions>()((set, get) => {
     analyze(auto = false) {
       const p = get().project;
       if (!p || !currentBuffer || job) return;
-      if (auto && skipAuto.has(p.id)) return;
-      const pid = p.id;
+      if (auto && skipAuto.has(p.songId)) return;
+      const pid = p.songId;
       set({ analyzing: { stage: 'Starting', fraction: 0 } });
       setInflight(`analysis:${pid}`);
       job = runAnalysis(currentBuffer, beatsPerBar(p.timeSignature), (stage, fraction) => set({ analyzing: { stage, fraction } }));
@@ -357,7 +432,7 @@ export const useStore = create<State & Actions>()((set, get) => {
           job = null;
           setInflight(null);
           set({ analyzing: null });
-          if (get().project?.id !== pid) return;
+          if (get().project?.songId !== pid) return;
           get().edit((q) => applyAnalysis(q, r, duration()));
           const n = get().project?.sections.filter((x) => !x.accepted).length ?? 0;
           set({ notice: `Analysed in ${(r.ms / 1000).toFixed(1)} s: ${r.bpm || '?'} BPM${r.key ? `, key ${r.key}` : ''}${n ? `, ${n} suggested sections` : ''}. Check beat 1 and the tempo.` });
@@ -373,7 +448,7 @@ export const useStore = create<State & Actions>()((set, get) => {
     },
 
     cancelAnalysis() {
-      const pid = get().project?.id;
+      const pid = get().project?.songId;
       if (pid) skipAuto.add(pid);
       job?.cancel();
     },
@@ -484,17 +559,162 @@ export const useStore = create<State & Actions>()((set, get) => {
     },
 
     // ── Projects ──────────────────────────────────────────────────────
+    async refreshFiles() {
+      const id = get().doc?.id ?? null;
+      const link = id ? await files.getLink(id) : undefined;
+      set({
+        fileLink: link ? { name: link.name, savedAt: link.savedAt, ...(link.folder ? { folder: link.folder } : {}) } : null,
+        fileLinkFor: id,
+        recentFiles: files.canLinkFiles() ? await files.recentFiles() : [],
+      });
+    },
+
+    async save(how = 'save') {
+      await flush();
+      const doc = get().doc;
+      if (!doc) return 'cancelled';
+      if (!files.canLinkFiles()) return 'share';
+      set({ saving: true, error: null });
+      try {
+        let link: files.FileLink | null = null;
+        if (how === 'save') link = (await files.saveLinked(doc)) ?? (await files.saveAs(doc));
+        else if (how === 'saveAs') link = await files.saveAs(doc);
+        else link = await files.saveToFolder(doc, how === 'chooseFolder');
+        if (!link) return 'cancelled';
+        await markBackedUp(doc.id, link.savedAt);
+        set({ lastBackupAt: link.savedAt, notice: `Saved to ${link.folder ? `${link.folder}/` : ''}${link.name}.` });
+        await get().refreshFiles();
+        void get().refreshLibrary();
+        return 'saved';
+      } catch (e) {
+        set({ error: `Couldn't save the file: ${msg(e)}` });
+        return 'cancelled';
+      } finally {
+        set({ saving: false });
+      }
+    },
+
+    async openFile() {
+      const picked = await files.pickProjectFile().catch((e) => {
+        set({ error: msg(e) });
+        return null;
+      });
+      if (!picked) return;
+      const id = await openProjectFromFile(picked.file);
+      const doc = get().doc;
+      if (id && doc?.id === id) {
+        await files.linkOpened(doc, picked.handle);
+        await get().refreshFiles();
+      }
+    },
+
+    async openRecent(i) {
+      const r = get().recentFiles[i];
+      if (!r) return;
+      try {
+        const file = await files.readRecent(r);
+        const id = await openProjectFromFile(file);
+        const doc = get().doc;
+        if (id && doc?.id === id) {
+          await files.linkOpened(doc, r.handle);
+          await get().refreshFiles();
+        }
+      } catch (e) {
+        set({ loading: null, error: msg(e) });
+      }
+    },
+
+    async forgetRecent(i) {
+      await files.forgetRecent(i);
+      await get().refreshFiles();
+    },
+
     async importAudio(file) {
       await flush();
       try {
         const { asset, buffer, song } = await loadAudio(file, true);
-        const p = newProject(asset);
-        await saveProject(p);
-        attach(p, buffer, song, null);
+        const doc = newProjectDoc(asset);
+        await saveProject(doc);
+        attach(doc, doc.currentSongId, buffer, song, null);
         void get().refreshLibrary();
       } catch (e) {
         set({ loading: null, error: msg(e) });
       }
+    },
+
+    async addSongs(files) {
+      if (!files.length) return;
+      if (!get().doc) {
+        await get().importAudio(files[0]!);
+        files = files.slice(1);
+        if (!files.length) return;
+      }
+      await flush();
+      let firstNew: { id: string; buffer: AudioBuffer; song: Song } | null = null;
+      for (const file of files) {
+        try {
+          const r = await loadAudio(file, true);
+          const sd = newSong(r.asset);
+          const cur = get().doc!;
+          const doc = { ...cur, songs: [...cur.songs, sd], updatedAt: new Date().toISOString() };
+          await saveProject(doc);
+          set({ doc });
+          firstNew ??= { id: sd.id, buffer: r.buffer, song: r.song };
+        } catch (e) {
+          set({ error: msg(e) });
+        }
+      }
+      set({ loading: null });
+      if (firstNew) {
+        attach(get().doc!, firstNew.id, firstNew.buffer, firstNew.song, get().lastBackupAt);
+        const n = files.length;
+        set({ notice: n > 1 ? `Added ${n} songs to “${get().doc!.title}”.` : `Added to “${get().doc!.title}”.` });
+      }
+      void get().refreshLibrary();
+    },
+
+    async openSong(songId) {
+      const d = get().doc;
+      if (!d || get().project?.songId === songId || get().loading) return;
+      await flush();
+      try {
+        await openSongOf(get().doc!, songId, get().lastBackupAt);
+      } catch (e) {
+        set({ loading: null, error: msg(e) });
+      }
+    },
+
+    async removeSong(songId) {
+      const d = get().doc;
+      if (!d || d.songs.length < 2) return;
+      await flush();
+      const i = d.songs.findIndex((x) => x.id === songId);
+      const gone = d.songs[i];
+      if (!gone) return;
+      const doc: ProjectDoc = { ...d, songs: d.songs.filter((x) => x.id !== songId), updatedAt: new Date().toISOString() };
+      await saveProject(doc);
+      if (get().project?.songId === songId) {
+        const next = doc.songs[Math.min(i, doc.songs.length - 1)]!;
+        await openSongOf(doc, next.id, get().lastBackupAt);
+      } else set({ doc });
+      await collectAudio(projectAssets({ ...d, songs: [gone] }));
+      void get().refreshLibrary();
+    },
+
+    moveSong(songId, dir) {
+      const d = get().doc;
+      if (!d) return;
+      const i = d.songs.findIndex((x) => x.id === songId);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= d.songs.length) return;
+      const songs = [...d.songs];
+      [songs[i], songs[j]] = [songs[j]!, songs[i]!];
+      set({ doc: { ...d, songs, updatedAt: new Date().toISOString() } });
+      scheduleSave();
+    },
+
+    renameProject(title) {
+      get().edit((p) => ({ ...p, projectTitle: title }), 'projectTitle');
     },
 
     async relinkAudio(file) {
@@ -503,27 +723,26 @@ export const useStore = create<State & Actions>()((set, get) => {
       try {
         const { asset, buffer, song } = await loadAudio(file, true, p.audio.mix?.sha256);
         const next = { ...p, audio: { ...p.audio, mix: asset }, updatedAt: new Date().toISOString() };
-        await saveProject(next);
-        attach(next, buffer, song, get().lastBackupAt);
+        const doc = mergeView(get().doc!, next);
+        await saveProject(doc);
+        attach(doc, next.songId, buffer, song, get().lastBackupAt);
       } catch (e) {
         set({ loading: null, error: msg(e) });
       }
     },
 
-    async openProject(id) {
-      if (get().project?.id === id && !get().loading) return;
+    async openProject(id, songId) {
+      if (get().doc?.id === id && !get().loading) {
+        if (songId) await get().openSong(songId);
+        return;
+      }
       await flush();
       try {
         const row = await getProject(id);
         if (!row) throw new Error('That project no longer exists.');
-        const p = migrate(row.doc);
-        set({ loading: { name: p.title, stage: 'reading' } });
-        setInflight(`open:${id}`);
-        const { buffer, song } = await openAudioFor(p);
-        setInflight(null);
-        attach(p, buffer, song, row.lastBackupAt ?? null);
+        const doc = docOf(row);
+        await openSongOf(doc, songId ?? doc.currentSongId, row.lastBackupAt ?? null);
       } catch (e) {
-        setInflight(null);
         set({ loading: null, error: msg(e) });
       }
     },
@@ -542,9 +761,9 @@ export const useStore = create<State & Actions>()((set, get) => {
         try {
           const asset = JSON.parse(old) as AssetRef;
           if (await readFile(audioPath(asset))) {
-            const p = newProject(asset);
-            await saveProject(p);
-            return get().openProject(p.id);
+            const doc = newProjectDoc(asset);
+            await saveProject(doc);
+            return get().openProject(doc.id);
           }
         } catch {
           /* ignore */
@@ -561,7 +780,8 @@ export const useStore = create<State & Actions>()((set, get) => {
       const row = await getProject(id);
       if (!row) return;
       const now = new Date().toISOString();
-      const copy: Project = { ...structuredClone(row.doc), id: uid(), title: `${row.doc.title} (copy)`, createdAt: now, updatedAt: now };
+      const src = docOf(row);
+      const copy: ProjectDoc = { ...structuredClone(src), id: uid(), title: `${src.title} (copy)`, createdAt: now, updatedAt: now };
       await saveProject(copy);
       await get().refreshLibrary();
       set({ notice: `Duplicated as “${copy.title}”.` });
@@ -571,7 +791,7 @@ export const useStore = create<State & Actions>()((set, get) => {
       if (get().project?.id === id) {
         clearTimeout(saveTimer);
         engine.unload();
-        set({ project: null, song: null, audioMissing: false, past: [], future: [], selected: null, selection: null, loopOn: false });
+        set({ doc: null, project: null, song: null, audioMissing: false, past: [], future: [], selected: null, selection: null, loopOn: false });
       }
       await deleteProject(id);
       await get().refreshLibrary();
@@ -581,7 +801,7 @@ export const useStore = create<State & Actions>()((set, get) => {
       await flush();
       set({ loading: { name: file.name, stage: 'reading' }, error: null });
       try {
-        const { project, hadAudio } = await importProjectFile(file);
+        const { project, missing } = await importProjectFile(file);
         let p = project;
         const existing = await getProject(p.id);
         if (existing) {
@@ -595,7 +815,13 @@ export const useStore = create<State & Actions>()((set, get) => {
         await get().refreshLibrary();
         set({ loading: null });
         await get().openProject(p.id);
-        if (!hadAudio && !get().song) set({ notice: 'Plan imported. Re-link the audio file to hear it.' });
+        if (missing)
+          set({
+            notice:
+              project.songs.length > 1
+                ? `Imported. ${missing} of ${project.songs.length} songs need their audio re-linked (open each one to do it).`
+                : 'Plan imported. Re-link the audio file to hear it.',
+          });
       } catch (e) {
         set({ loading: null, error: msg(e) });
       }
@@ -603,7 +829,8 @@ export const useStore = create<State & Actions>()((set, get) => {
 
     async buildBackup(kind, id) {
       await flush();
-      const p = id && id !== get().project?.id ? (await getProject(id))?.doc : get().project;
+      const row = id && id !== get().project?.id ? await getProject(id) : undefined;
+      const p = row ? docOf(row) : get().doc;
       if (!p) throw new Error('No project to export.');
       return kind === 'bundle' ? exportBundle(p) : exportPlan(p);
     },
@@ -625,8 +852,10 @@ export const useStore = create<State & Actions>()((set, get) => {
       if (next === prev) return;
       const merge = coalesce !== undefined && coalesce === coalesceKey;
       coalesceKey = coalesce ?? null;
+      const project = { ...next, updatedAt: new Date().toISOString() };
       set({
-        project: { ...next, updatedAt: new Date().toISOString() },
+        project,
+        doc: mergeView(get().doc!, project),
         past: merge ? get().past : [...get().past, prev].slice(-HISTORY_LIMIT),
         future: [],
       });
@@ -642,7 +871,7 @@ export const useStore = create<State & Actions>()((set, get) => {
       const prev = past.at(-1);
       if (!prev || !project) return;
       coalesceKey = null;
-      set({ project: prev, past: past.slice(0, -1), future: [project, ...future], selected: keepSel(prev, get().selected) });
+      set({ project: prev, doc: mergeView(get().doc!, prev), past: past.slice(0, -1), future: [project, ...future], selected: keepSel(prev, get().selected) });
       scheduleSave();
     },
 
@@ -651,7 +880,7 @@ export const useStore = create<State & Actions>()((set, get) => {
       const next = future[0];
       if (!next || !project) return;
       coalesceKey = null;
-      set({ project: next, past: [...past, project], future: future.slice(1), selected: keepSel(next, get().selected) });
+      set({ project: next, doc: mergeView(get().doc!, next), past: [...past, project], future: future.slice(1), selected: keepSel(next, get().selected) });
       scheduleSave();
     },
 

@@ -349,3 +349,27 @@ kbd { font: 10px ui-monospace, monospace; padding: 0 4px; border: 1px solid var(
   .transport .layer-btn { width: 48px; padding: 0; justify-content: center; }
   .transport .layer-btn .layer-btn-name { display: none; }
 }
+
+/* Songs in a project */
+.song-switch { display: grid; min-width: 0; max-width: 100%; background: none; border: 0; padding: 2px 6px; border-radius: 8px; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.song-switch:hover { background: var(--panel-2); }
+.song-switch .proj-title { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.song-switch .song-title { color: var(--text); }
+.songs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 50dvh; overflow: auto; }
+.songs li { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
+.songs li.current { border-color: var(--accent); }
+.song-open { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: center; background: none; border: 0; color: inherit; font: inherit; text-align: left; padding: 6px; cursor: pointer; min-height: 44px; }
+.song-num { width: 24px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+.song-main { display: grid; min-width: 0; }
+.song-main strong, .song-main span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.song-tools { display: flex; gap: 2px; flex: none; }
+.lib-songs { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Files */
+.save-btn { gap: 6px; }
+.save-btn.unsaved { border-color: var(--accent); }
+.file-box { display: grid; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.recent ul { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; }
+.recent li { display: flex; align-items: center; gap: 4px; }
+.recent-row { flex: 1; min-width: 0; display: grid; text-align: left; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; color: inherit; font: inherit; cursor: pointer; min-height: 44px; }
+.recent-row strong, .recent-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

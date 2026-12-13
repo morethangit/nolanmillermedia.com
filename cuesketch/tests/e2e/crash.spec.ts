@@ -22,10 +22,10 @@ test('if the page died mid-analysis, the next launch pauses analysis for that so
   await expect(page.getByTestId('bpm')).toBeVisible({ timeout: 30_000 });
   // Simulate a kill during analysis: drop the result and leave the breadcrumb behind.
   const id = await page.evaluate(async () => {
-    const s = (globalThis as unknown as { __store: { getState(): { project: { id: string }; edit(f: (p: object) => object): void; endGesture(): void } } }).__store;
+    const s = (globalThis as unknown as { __store: { getState(): { project: { songId: string }; edit(f: (p: object) => object): void; endGesture(): void } } }).__store;
     s.getState().edit((p) => ({ ...p, analysis: undefined }));
     await new Promise((r) => setTimeout(r, 900));
-    return s.getState().project.id;
+    return s.getState().project.songId;
   });
   await page.evaluate((id) => {
     addEventListener('pagehide', () => localStorage.setItem('cuesketch.inflight', `analysis:${id}`));

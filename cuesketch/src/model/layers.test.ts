@@ -38,7 +38,7 @@ describe('marker layers', () => {
   });
 
   it('old projects load with no layers', () => {
-    const p = song() as Partial<Project>;
+    const p: Record<string, unknown> = { ...song(), schema: 1 };
     delete p.layers;
     expect(migrate(p).layers).toEqual([]);
   });

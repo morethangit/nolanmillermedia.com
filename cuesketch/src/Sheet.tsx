@@ -11,6 +11,22 @@ export function Sheet(props: { open: boolean; onClose: () => void; title: string
     if (props.open && !d.open) d.showModal();
     if (!props.open && d.open) d.close();
   }, [props.open]);
+  // Esc closes the sheet even when focus has fallen out of it (e.g. onto <body> after a button disables itself).
+  const closeRef = useRef(props.onClose);
+  closeRef.current = props.onClose;
+  useEffect(() => {
+    if (!props.open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const d = ref.current;
+      if (d && !d.contains(document.activeElement)) {
+        e.preventDefault();
+        closeRef.current();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [props.open]);
   return (
     <dialog
       ref={ref}

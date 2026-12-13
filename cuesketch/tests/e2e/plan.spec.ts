@@ -121,7 +121,7 @@ test('full backup round-trips: export, delete, import, plays', async ({ page }, 
 
   await page.getByRole('button', { name: 'Projects' }).click();
   await page.getByRole('button', { name: `More for ${before.title}` }).click();
-  await page.getByRole('button', { name: 'Back up…' }).click();
+  await page.getByRole('button', { name: 'Save a copy…' }).click();
   await page.getByRole('button', { name: /Full backup/ }).click();
   const dl = page.waitForEvent('download');
   await page.getByTestId('save-backup').click();
@@ -153,8 +153,10 @@ test('plan-only import asks to re-link the audio', async ({ page }, info) => {
   await page.keyboard.press('s');
   await page.waitForTimeout(600);
   const before = await proj(page);
-  await page.keyboard.press('Escape'); // deselect → the Song panel with Back up
-  await page.getByRole('button', { name: 'Back up…' }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Projects' }).click();
+  await page.getByRole('button', { name: `More for ${before.title}` }).click();
+  await page.getByRole('button', { name: 'Save a copy…' }).click();
   await page.getByRole('button', { name: /Plan only/ }).click();
   const dl = page.waitForEvent('download');
   await page.getByTestId('save-backup').click();

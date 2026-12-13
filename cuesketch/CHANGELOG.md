@@ -2,6 +2,30 @@
 
 ## Phase 4 — in progress
 
+### Projects with several songs (your request, added to the plan)
+
+- A project now holds a set list of songs. **Songs** (the song name in the top bar, which shows “2/5”) lists them:
+  rename the project, open, reorder or remove songs, and **Add songs…** (several at once). **Page Up / Page Down**
+  switch songs. Dropping audio on an open project asks whether to add it or start a new project.
+- Palettes, themes and marker layers belong to the project, so every song in a set shares them. Sections,
+  markers, analysis and notes stay per song.
+- Data: schema 2. `ProjectDoc` holds `songs[]` and `currentSongId` plus the shared parts. Older projects and
+  backup files open as a project with one song. Deviation from the plan, which had one song per project.
+
+### Save, Save as, Save to folder, Open recent (your request)
+
+- **Save** (top bar, or ⌘S / Ctrl+S) writes the project to one `.cuesketch` file and keeps updating that same
+  file, so you don't end up with a pile of copies. The first Save asks where; **Save as…** (⇧⌘S) picks a new file.
+  The button shows a dot when there are changes since the last save. Projects are still kept on the device
+  automatically; the file is your backup and how you move a project.
+- **Save to folder** saves as “Project name.cuesketch” in a folder you choose once. If a different project there
+  already has that name it becomes “Project name 2.cuesketch” instead of overwriting it. **Change folder…** picks
+  another.
+- **Open recent** (Projects sheet) lists the last 12 files. Opening one you already have on the device doesn't
+  make a second copy: if the device copy is newer it opens that and says so, otherwise it updates it from the file.
+- These need the File System Access API, so they work in desktop Chrome and Edge. On iPhone and Safari, Save
+  shares or downloads a copy with the same file name every time, so Files offers to replace it.
+
 ### Marker layers (your request, added to the plan)
 
 - **Layers** are named, coloured rows of markers for a recurring sound or cue (“Snare”, “Blinders”, “Vocal in”).
