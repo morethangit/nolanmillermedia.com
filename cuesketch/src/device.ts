@@ -83,6 +83,17 @@ export function initDevice() {
       immediate: true,
       onRegisteredSW(_url, reg) {
         if (reg?.active) set({ sw: 'active' });
+        if (!reg) return;
+        // Installed apps (iPhone especially) resume from the background instead of relaunching, which is
+        // the only time the browser checks for a new version on its own. Also check on return and hourly.
+        let last = Date.now();
+        const check = () => {
+          if (!navigator.onLine || Date.now() - last < 60_000) return;
+          last = Date.now();
+          void reg.update().catch(() => {});
+        };
+        document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && check());
+        setInterval(check, 60 * 60_000);
       },
       onOfflineReady: () => set({ sw: 'offline-ready' }),
       onNeedRefresh: () => set({ sw: 'update-ready' }),

@@ -37,6 +37,9 @@
 
 ### Other
 
+- Installed apps now check for a new version each time you come back to them (at most once a minute) and hourly
+  while open, not only when they fully relaunch. The "A new version is ready · Reload" prompt still lets you choose
+  when, so an update never interrupts playback or an edit.
 - Browsers too old to run CueSketch now show a message instead of a blank page.
 
 ## Phase 3 — Analysis (2026-12-13)
