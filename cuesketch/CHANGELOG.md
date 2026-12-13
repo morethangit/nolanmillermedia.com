@@ -1,6 +1,25 @@
 # Changelog
 
-## Phase 4 — in progress
+## Phase 4 — ready for review
+
+### Review views
+
+- **Intensity lane** (bottom of the timeline): each section's intensity (0–100) is a level drawn over the analysed
+  energy curve, so you can check the plan builds with the music. Drag up or down on a section to set it, in steps
+  of 5 (on a phone, tap the section first, then drag). A drag is one undo step. Linked repeats move together.
+- **Look strip** (under the timeline): the whole song as one band of colour, each section's palette stacked top
+  to bottom and dimmed by its intensity; look-change markers switch the palette where they fall. The playhead runs
+  along it, and tapping it jumps there.
+- **Stage preview** (top of the right panel, or below the timeline on a phone): a simple 2D stage with back wash,
+  beams, front wash and audience, coloured from the palette's stage roles and following playback. Motion themes
+  move it on the beat grid: pulse breathes, chase steps the beams, slow sways them, strobe blinks on each beat
+  (never faster than the beat). Hit markers with a palette flash it. It stays still if the device asks for
+  reduced motion, and it can be folded away. Illustrative only, as planned.
+- Phone top bar: Device shows just its status dot and Install an icon on narrow screens, so the song name fits.
+
+### Fixes
+
+- The Projects sheet re-read the project list in a loop while it was open, which made saving from it very slow.
 
 ### Projects with several songs (your request, added to the plan)
 
@@ -55,7 +74,7 @@
 - Linked sections share one look: changing the palette, themes or intensity of Chorus 2 changes Chorus 1's too.
   Unlinking keeps a copy that can then diverge.
 - Look-change markers with a palette override the section's palette until the section ends; hit markers with a
-  palette flash it (for the stage preview, coming next).
+  palette flash it in the stage preview.
 - Deviation: palettes from images use a small built-in k-means instead of node-vibrant (one less dependency,
   about 2 KB). culori is used as planned (6.5 KB gzipped).
 

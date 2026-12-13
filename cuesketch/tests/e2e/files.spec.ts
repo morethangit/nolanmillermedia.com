@@ -63,7 +63,9 @@ test('Save writes one file and keeps updating it; Save to folder; Open recent', 
   await expect(page.getByTestId('waveform')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Projects' }).click();
   await page.getByRole('button', { name: 'Save to folder' }).click();
-  await expect(page.getByText(/Saved to My shows\/tone-20s-44100 2\.cuesketch/)).toBeVisible();
+  // (Checked through the state: the new song's analysis message can replace the “Saved” one.)
+  await expect.poll(async () => (await state(page)).link).toBe('tone-20s-44100 2.cuesketch');
+  expect(await listDir(page, 'My shows')).toEqual(['tone-20s-44100 2.cuesketch', 'tone-20s-44100.cuesketch']);
 
   // Open recent: back to the first project, from its file, without a second copy on the device.
   const before = await page.evaluate(() => (globalThis as unknown as { __store: { getState(): { library: unknown[] } } }).__store.getState().library.length);

@@ -1,24 +1,28 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { formatTime } from '../audio/clock';
 import { requestFrame, useFrame } from '../frame';
-import { moveBoundary, sectionAt, updateMarker } from '../model/ops';
+import { effectiveLook, moveBoundary, sectionAt, setLook, updateMarker } from '../model/ops';
 import { sectionNames } from '../model/project';
 import type { Marker, MarkerLayer, Project } from '../model/types';
+import { LookStrip } from '../review/LookStrip';
 import { useStore } from '../store';
-import { css, drawEnergy, drawGrid, drawMarkers, drawRowLabel, drawRuler, drawSections, drawWave, markerColor, prepare } from './draw';
+import { css, drawEnergy, drawGrid, drawIntensity, drawMarkers, drawRowLabel, drawRuler, drawSections, drawWave, markerColor, prepare } from './draw';
 import { clampView, timeToX, xToTime, zoomAt, type View } from './view';
 
 export const RULER = 22;
 export const SECTIONS = 34;
 export const MARKERS = 34; // one row of markers
 export const ROW = 24; // each row when there are marker layers
-export const ENERGY = 30;
+export const ENERGY = 44; // the intensity lane, drawn over the energy curve
 const MINI = 40;
 
 /** The marker rows: the general row (layer null), then each shown layer. */
 type Row = { layer: MarkerLayer | null; markers: Marker[] };
 
 type Band = 'ruler' | 'sections' | 'wave' | 'markers' | 'energy';
+
+/** Intensity for a y inside the lane, in steps of 5. */
+const levelAt = (y: number, band: { y: number; h: number }) => Math.max(0, Math.min(100, Math.round(((band.y + band.h - 2 - y) / (band.h - 6)) * 20) * 5));
 
 type Gesture =
   | { kind: 'idle' }
@@ -29,6 +33,7 @@ type Gesture =
   | { kind: 'select'; anchor: number }
   | { kind: 'pinch'; d0: number; mid0: number; view0: View }
   | { kind: 'edge'; leftId: string; key: string }
+  | { kind: 'intensity'; id: string; key: string }
   | { kind: 'marker'; id: string; x0: number; t0: number; moved: boolean; key: string };
 
 let gestureSeq = 0;
@@ -118,6 +123,7 @@ export function Timeline() {
     ctx.fillStyle = css('--line');
     ctx.fillRect(0, b.energy.y, width, 1);
     if (a?.energy.values.length) drawEnergy(ctx, a.energy, view, width, b.energy);
+    drawIntensity(ctx, project.sections, (x) => effectiveLook(project.sections, x).intensity, view, width, b.energy);
     rows.forEach((r, i) => {
       const rb = rowBand(i);
       if (i > 0) {
@@ -134,7 +140,7 @@ export function Timeline() {
     ctx.textBaseline = 'middle';
     if (!project.sections.length) ctx.fillText('Sections: press Split (S) at the start of each part', 8, b.sections.y + b.sections.h / 2);
     if (!project.markers.length) ctx.fillText('Markers: tap Mark (M) on hits while it plays', 8, b.markers.y + b.markers.h / 2);
-    ctx.fillText(a?.energy.values.length ? 'Energy' : 'Energy: appears after analysis', 8, b.energy.y + 11);
+    if (!project.sections.length) ctx.fillText(a?.energy.values.length ? 'Intensity: add sections, then drag here to set each one' : 'Intensity and energy', 8, b.energy.y + b.energy.h / 2);
   }, [song, project.sections, rows, layerMap, project.analysis, project.downbeatOffset, names, view, width, theme, duration, markersH]);
 
   useEffect(() => {
@@ -325,6 +331,20 @@ export function Timeline() {
       gesture.current = pending(x, y, () => s.select(sec ? { kind: 'section', id: sec.id } : null));
       return;
     }
+    if (band === 'energy') {
+      const sec = sectionAt(p.sections, timeAt(x));
+      if (!sec) return void (gesture.current = { kind: 'idle' });
+      const isSel = s.selected?.kind === 'section' && s.selected.id === sec.id;
+      // Touch: tap selects a section, then drag up and down on it. Mouse: drag straight away.
+      if (touch && !isSel) {
+        gesture.current = pending(x, y, () => s.select({ kind: 'section', id: sec.id }));
+        return;
+      }
+      s.select({ kind: 'section', id: sec.id });
+      gesture.current = { kind: 'intensity', id: sec.id, key: `intensity${gid}` };
+      s.edit((q) => setLook(q, [sec.id], { intensity: levelAt(y, bands().energy) }), gesture.current.key);
+      return;
+    }
     if (band === 'markers') {
       const id = markerAt(x, y, touch);
       const isSel = id && s.selected?.kind === 'marker' && s.selected.id === id;
@@ -372,6 +392,7 @@ export function Timeline() {
       el.style.cursor =
         band === 'sections' && edgeAt(p, x, false) ? 'ew-resize'
         : band === 'markers' && markerAt(x, y, false) ? 'grab'
+        : band === 'energy' ? (sectionAt(p.sections, timeAt(x)) ? 'ns-resize' : 'default')
         : band === 'sections' || band === 'markers' ? 'pointer'
         : 'text';
       requestFrame();
@@ -398,6 +419,11 @@ export function Timeline() {
         const t = s.snapT(timeAt(x), 'edge', e.altKey);
         s.setSelection({ start: Math.min(g.anchor, t), end: Math.max(g.anchor, t) });
         requestFrame();
+        break;
+      }
+      case 'intensity': {
+        const v = levelAt(y, bands().energy);
+        s.edit((p) => setLook(p, [g.id], { intensity: v }), g.key);
         break;
       }
       case 'edge':
@@ -432,7 +458,7 @@ export function Timeline() {
     } else if (g.kind === 'marker') {
       s.select({ kind: 'marker', id: g.id });
       s.endGesture();
-    } else if (g.kind === 'edge') {
+    } else if (g.kind === 'edge' || g.kind === 'intensity') {
       s.endGesture();
     }
     gesture.current = { kind: 'idle' };
@@ -459,7 +485,7 @@ export function Timeline() {
         <canvas ref={miniBase} />
         <canvas ref={miniTop} className="top" data-testid="minimap" onPointerDown={miniSeek} onPointerMove={miniSeek} />
       </div>
-      <div className="stage" style={markersH > MARKERS ? { height: `calc(var(--stage-h) + ${markersH - MARKERS}px)` } : undefined} aria-label="Timeline: sections, waveform and markers">
+      <div className="stage" style={markersH > MARKERS ? { height: `calc(var(--stage-h) + ${markersH - MARKERS}px)` } : undefined} aria-label="Timeline: sections, waveform, markers and intensity">
         <canvas ref={base} />
         <canvas
           ref={top}
@@ -472,6 +498,7 @@ export function Timeline() {
           onPointerLeave={onLeave}
         />
       </div>
+      <LookStrip />
     </div>
   );
 }

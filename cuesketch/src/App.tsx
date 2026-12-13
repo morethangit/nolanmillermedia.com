@@ -241,12 +241,13 @@ export function App() {
             </button>
           )}
           {!d.standalone && (
-            <button className="btn" onClick={() => setSheet('install')}>
-              Install
+            <button className="btn install-btn" onClick={() => setSheet('install')} aria-label="Install">
+              <span aria-hidden className="ico">⤓</span>
+              <span className="lbl">Install</span>
             </button>
           )}
           <button className="btn ghost" onClick={() => setSheet('device')} aria-label="This device">
-            <span className={`dot ${d.online ? 'ok' : 'warn'}`} aria-hidden /> Device
+            <span className={`dot ${d.online ? 'ok' : 'warn'}`} aria-hidden /> <span className="lbl">Device</span>
           </button>
         </nav>
       </header>

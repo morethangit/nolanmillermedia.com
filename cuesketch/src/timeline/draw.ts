@@ -256,3 +256,35 @@ export function drawEnergy(ctx: CanvasRenderingContext2D, energy: { hopSec: numb
   ctx.fillStyle = css('--energy');
   ctx.fill();
 }
+
+/** Each section's planned intensity (0–100) as a level line over the energy curve. */
+export function drawIntensity(
+  ctx: CanvasRenderingContext2D,
+  sections: Section[],
+  level: (s: Section) => number,
+  view: View,
+  w: number,
+  band: { y: number; h: number },
+) {
+  const top = band.y + 4;
+  const span = band.h - 6;
+  ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.textBaseline = 'top';
+  for (const s of sections) {
+    const x0 = timeToX(view, s.start);
+    const x1 = timeToX(view, s.end);
+    if (x1 < 0 || x0 > w) continue;
+    const v = level(s);
+    const y = top + span * (1 - v / 100);
+    ctx.globalAlpha = 0.22;
+    ctx.fillStyle = s.color;
+    ctx.fillRect(x0 + 1, y, x1 - x0 - 2, band.y + band.h - y);
+    ctx.globalAlpha = s.accepted ? 1 : 0.5;
+    ctx.fillRect(x0 + 1, y - 1, x1 - x0 - 2, 2.5);
+    ctx.globalAlpha = 1;
+    if (x1 - x0 > 30) {
+      ctx.fillStyle = css('--text');
+      ctx.fillText(String(Math.round(v)), Math.max(x0, 0) + 4, Math.min(y + 3, band.y + band.h - 12));
+    }
+  }
+}
