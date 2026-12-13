@@ -27,21 +27,28 @@ async function planSong(page: Page) {
   });
 }
 
-test('look strip and stage preview follow the playhead; intensity lane drags', async ({ page }) => {
+test('look strip and intensity graph follow the playhead; intensity lane drags', async ({ page }) => {
   await planSong(page);
-  const preview = page.getByTestId('stage-preview');
-  await page.evaluate(() => (globalThis as unknown as { __store: S }).__store.getState().seek(5));
-  await expect(preview).toHaveAttribute('data-back', '#1030c0');
-  await expect(preview).toHaveAttribute('aria-label', /Intro, Deep blue, intensity 30%/);
-  await page.evaluate(() => (globalThis as unknown as { __store: S }).__store.getState().seek(15));
-  await expect(preview).toHaveAttribute('data-back', '#e02010');
-  await expect(preview).toHaveAttribute('aria-label', /Fire.*90%/);
+  const now = page.getByTestId('intensity-now');
+  const seek = (t: number) => page.evaluate((t) => (globalThis as unknown as { __store: S }).__store.getState().seek(t), t);
+  await seek(5);
+  await expect(now).toHaveText('Intro · 30% · Deep blue');
+  await seek(15);
+  await expect(now).toHaveText('Verse 1 · 90% · Fire');
+  await expect(page.locator('.ip-caption')).toContainText('peak Verse 1 90%');
 
   // Tapping the look strip jumps there.
   const strip = page.getByTestId('look-strip');
   const box = (await strip.boundingBox())!;
   await strip.click({ position: { x: box.width * 0.85, y: box.height / 2 } });
-  await expect(preview).toHaveAttribute('aria-label', /Deep blue.*50%/);
+  await expect(now).toHaveText('Verse 2 · 50% · Deep blue');
+
+  // Tapping the graph jumps there too, and selects that section.
+  const graph = page.getByTestId('intensity-graph');
+  const gb = (await graph.boundingBox())!;
+  await graph.click({ position: { x: gb.width * 0.05, y: gb.height / 2 } });
+  await expect(now).toHaveText('Intro · 30% · Deep blue');
+  await expect(page.locator('.insp-head h2')).toHaveText('Intro');
 
   // Drag the third section's intensity to the top of the lane.
   const wave = page.getByTestId('waveform');
@@ -51,20 +58,21 @@ test('look strip and stage preview follow the playhead; intensity lane drags', a
   await page.mouse.down();
   await page.mouse.move(x, wb.y + wb.height - 42, { steps: 4 });
   await page.mouse.up();
-  await expect(preview).toHaveAttribute('aria-label', /Deep blue.*100%/);
+  await seek(25);
+  await expect(now).toHaveText('Verse 2 · 100% · Deep blue');
   // One undo step for the whole drag.
   await page.keyboard.press('Control+z');
-  await expect(preview).toHaveAttribute('aria-label', /Deep blue.*50%/);
+  await expect(now).toHaveText('Verse 2 · 50% · Deep blue');
   await page.screenshot({ path: 'docs/phase4-review.png' });
 });
 
-test('the stage preview can be folded away and stays folded', async ({ page }) => {
+test('the intensity graph can be folded away and stays folded', async ({ page }) => {
   await planSong(page);
-  await page.getByRole('button', { name: 'Stage preview' }).click();
-  await expect(page.getByTestId('stage-preview')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Intensity', exact: true }).click();
+  await expect(page.getByTestId('intensity-graph')).toHaveCount(0);
   await page.reload();
   await expect(page.getByTestId('waveform')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByRole('button', { name: 'Stage preview' })).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('button', { name: 'Intensity', exact: true })).toHaveAttribute('aria-expanded', 'false');
 });
 
 test.describe('phone', () => {
@@ -72,7 +80,7 @@ test.describe('phone', () => {
   test('review views fit on a phone', async ({ page }) => {
     await planSong(page);
     await page.evaluate(() => (globalThis as unknown as { __store: S }).__store.getState().seek(15));
-    await expect(page.getByTestId('stage-preview')).toHaveAttribute('data-back', '#e02010');
+    await expect(page.getByTestId('intensity-now')).toHaveText('Verse 1 · 90% · Fire');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await page.screenshot({ path: 'docs/phase4-phone.png', fullPage: true });
   });

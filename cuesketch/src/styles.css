@@ -386,12 +386,19 @@ kbd { font: 10px ui-monospace, monospace; padding: 0 4px; border: 1px solid var(
 .look-strip canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .look-strip canvas.top { cursor: pointer; touch-action: none; }
 
-/* Stage preview */
-.stage-preview { border-bottom: 1px solid var(--line); padding: 8px 14px 10px; }
-.sp-head { all: unset; cursor: pointer; display: flex; justify-content: space-between; align-items: center; width: 100%; font-weight: 600; font-size: 13px; padding: 4px 0; }
-.sp-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-.stage-preview svg { display: block; width: 100%; height: auto; border-radius: 6px; margin-top: 6px; }
-.sp-caption { margin: 6px 0 0; min-height: 1.4em; }
 
 .install-btn .ico { display: none; }
 @media (max-width: 420px) { .install-btn .ico { display: inline; font-size: 18px; } }
+
+/* Intensity graph */
+.int-panel { border-bottom: 1px solid var(--line); padding: 8px 14px 10px; }
+.ip-head { all: unset; cursor: pointer; display: flex; justify-content: space-between; align-items: center; width: 100%; font-weight: 600; font-size: 13px; padding: 4px 0; }
+.ip-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.ip-graph { margin-top: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; touch-action: none; }
+.int-graph { display: block; width: 100%; height: 120px; }
+.ig-grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 4; }
+.ig-energy { fill: var(--energy); opacity: .6; }
+.ig-line { fill: none; stroke: var(--text); stroke-width: 2; }
+.ig-split { stroke: var(--line); stroke-width: 1; }
+.ig-playhead { stroke: var(--playhead); stroke-width: 2; }
+.ip-caption { margin: 6px 0 0; min-height: 1.4em; }

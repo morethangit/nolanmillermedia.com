@@ -1,4 +1,4 @@
-import { StagePreview } from './review/StagePreview';
+import { IntensityPanel } from './review/IntensityGraph';
 import { useMemo } from 'react';
 import { formatTime } from './audio/clock';
 import { copyToRepeats, linkSection, mergeWithNext, repeatsOf, rootOf, sectionAt, setLabel, setLook, updateMarker, updateSection } from './model/ops';
@@ -15,7 +15,7 @@ export function Inspector(props: { onBackup: () => void; onTapTempo: () => void;
   const mk = selected?.kind === 'marker' ? project.markers.find((m) => m.id === selected.id) : undefined;
   return (
     <aside className="inspector" aria-label="Inspector">
-      <StagePreview />
+      <IntensityPanel />
       {sec ? <SectionPanel project={project} s={sec} onPalettes={props.onPalettes} /> : mk ? <MarkerPanel project={project} m={mk} onPalettes={props.onPalettes} /> : <SongPanel project={project} onBackup={props.onBackup} onTapTempo={props.onTapTempo} />}
     </aside>
   );
