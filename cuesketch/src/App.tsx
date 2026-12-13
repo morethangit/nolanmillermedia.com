@@ -8,13 +8,14 @@ import { DeviceSheet } from './DeviceSheet';
 import { Inspector } from './Inspector';
 import { InstallSheet } from './InstallSheet';
 import { Library } from './Library';
+import { TapTempoSheet } from './TapTempoSheet';
 import { Readout } from './Readout';
 import { AUDIO_ACCEPT, needsBackup, useStore } from './store';
 import { Timeline } from './timeline/Timeline';
 import { Toolbar } from './Toolbar';
 
 const STAGE_TEXT = { reading: 'Opening', decoding: 'Decoding audio', waveform: 'Drawing waveform', saving: 'Saving' } as const;
-type SheetName = 'install' | 'device' | 'library' | 'backup' | 'calibrate' | null;
+type SheetName = 'install' | 'device' | 'library' | 'backup' | 'calibrate' | 'tap' | null;
 
 export function App() {
   const d = useDevice();
@@ -172,7 +173,7 @@ export function App() {
                 <span data-testid="peaks-from">waveform {song.peaksFrom === 'cache' ? 'from cache' : 'computed'}</span>
               </p>
             </div>
-            <Inspector onBackup={() => openBackup()} />
+            <Inspector onBackup={() => openBackup()} onTapTempo={() => setSheet('tap')} />
           </>
         )}
         {project && audioMissing && !loading && (
@@ -317,6 +318,7 @@ export function App() {
       <Library open={sheet === 'library'} onClose={close} onBackup={(id) => openBackup(id)} />
       <BackupSheet open={sheet === 'backup'} projectId={backupId} onClose={close} />
       <CalibrateSheet open={sheet === 'calibrate'} onClose={close} />
+      <TapTempoSheet open={sheet === 'tap'} onClose={close} />
     </div>
   );
 }

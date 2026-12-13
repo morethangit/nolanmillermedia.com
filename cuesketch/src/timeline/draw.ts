@@ -182,3 +182,60 @@ function fit(ctx: CanvasRenderingContext2D, label: string, max: number): string 
   while (n > 1 && ctx.measureText(label.slice(0, n) + '…').width > max) n--;
   return n > 1 ? label.slice(0, n) + '…' : '';
 }
+
+/** Beat lines (faint) and bar lines with numbers, when they're far enough apart to read. */
+export function drawGrid(
+  ctx: CanvasRenderingContext2D,
+  beats: number[],
+  downbeats: number[],
+  beatOne: number,
+  view: View,
+  w: number,
+  band: { y: number; h: number },
+) {
+  const tEnd = view.start + w / view.pxPerSec;
+  const beatPx = beats.length > 1 ? ((beats[beats.length - 1]! - beats[0]!) / (beats.length - 1)) * view.pxPerSec : 0;
+  ctx.fillStyle = css('--grid');
+  if (beatPx >= 8)
+    for (const b of beats) {
+      if (b < view.start || b > tEnd) continue;
+      ctx.fillRect(Math.round(timeToX(view, b)), band.y, 1, band.h);
+    }
+  const barPx = downbeats.length > 1 ? ((downbeats[downbeats.length - 1]! - downbeats[0]!) / (downbeats.length - 1)) * view.pxPerSec : 0;
+  if (barPx < 4) return;
+  const one = downbeats.findIndex((d) => Math.abs(d - beatOne) < 1e-3);
+  const every = barPx >= 28 ? 1 : barPx >= 14 ? 2 : barPx >= 7 ? 4 : 8;
+  ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.textBaseline = 'top';
+  for (let i = 0; i < downbeats.length; i++) {
+    const d = downbeats[i]!;
+    if (d < view.start - 1 || d > tEnd) continue;
+    const bar = i - (one < 0 ? 0 : one) + 1;
+    const x = Math.round(timeToX(view, d));
+    ctx.fillStyle = css('--grid-bar');
+    ctx.fillRect(x, band.y, 1, band.h);
+    if ((bar - 1) % every === 0) {
+      ctx.fillStyle = css('--muted');
+      ctx.fillText(String(bar), x + 3, band.y + 2);
+    }
+  }
+}
+
+/** Analysed energy as a filled curve in its lane. */
+export function drawEnergy(ctx: CanvasRenderingContext2D, energy: { hopSec: number; values: number[] }, view: View, w: number, band: { y: number; h: number }) {
+  if (!energy.values.length) return;
+  const dpr = ctx.getTransform().a;
+  const cols = Math.ceil(w * dpr);
+  ctx.beginPath();
+  ctx.moveTo(0, band.y + band.h);
+  for (let c = 0; c <= cols; c++) {
+    const x = c / dpr;
+    const t = view.start + x / view.pxPerSec;
+    const v = energy.values[Math.min(energy.values.length - 1, Math.max(0, Math.round(t / energy.hopSec)))] ?? 0;
+    ctx.lineTo(x, band.y + band.h - 2 - v * (band.h - 6));
+  }
+  ctx.lineTo(w, band.y + band.h);
+  ctx.closePath();
+  ctx.fillStyle = css('--energy');
+  ctx.fill();
+}

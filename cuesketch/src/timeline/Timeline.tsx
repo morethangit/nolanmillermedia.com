@@ -5,15 +5,16 @@ import { moveBoundary, sectionAt, updateMarker } from '../model/ops';
 import { sectionNames } from '../model/project';
 import type { Project } from '../model/types';
 import { useStore } from '../store';
-import { css, drawMarkers, drawRuler, drawSections, drawWave, markerColor, prepare } from './draw';
+import { css, drawEnergy, drawGrid, drawMarkers, drawRuler, drawSections, drawWave, markerColor, prepare } from './draw';
 import { clampView, timeToX, xToTime, zoomAt, type View } from './view';
 
 export const RULER = 22;
 export const SECTIONS = 34;
 export const MARKERS = 34;
+export const ENERGY = 30;
 const MINI = 40;
 
-type Band = 'ruler' | 'sections' | 'wave' | 'markers';
+type Band = 'ruler' | 'sections' | 'wave' | 'markers' | 'energy';
 
 type Gesture =
   | { kind: 'idle' }
@@ -61,8 +62,9 @@ export function Timeline() {
     const h = H();
     return {
       sections: { y: RULER, h: SECTIONS },
-      wave: { y: RULER + SECTIONS, h: h - RULER - SECTIONS - MARKERS },
-      markers: { y: h - MARKERS, h: MARKERS },
+      wave: { y: RULER + SECTIONS, h: h - RULER - SECTIONS - MARKERS - ENERGY },
+      markers: { y: h - MARKERS - ENERGY, h: MARKERS },
+      energy: { y: h - ENERGY, h: ENERGY },
     };
   };
   const bandAt = (y: number): Band => {
@@ -70,7 +72,8 @@ export function Timeline() {
     if (y < RULER) return 'ruler';
     if (y < b.wave.y) return 'sections';
     if (y < b.markers.y) return 'wave';
-    return 'markers';
+    if (y < b.energy.y) return 'markers';
+    return 'energy';
   };
 
   // Static layer.
@@ -84,13 +87,19 @@ export function Timeline() {
     ctx.fillRect(0, b.wave.y + b.wave.h / 2, width, 1);
     ctx.fillRect(0, b.markers.y, width, 1);
     drawWave(ctx, song.peaks, view, width, b.wave.y + 4, b.wave.h - 8, css('--wave'));
+    const a = project.analysis;
+    if (a?.beats.length) drawGrid(ctx, a.beats, a.downbeats ?? [], project.downbeatOffset, view, width, b.wave);
+    ctx.fillStyle = css('--line');
+    ctx.fillRect(0, b.energy.y, width, 1);
+    if (a?.energy.values.length) drawEnergy(ctx, a.energy, view, width, b.energy);
     drawMarkers(ctx, project.markers, view, width, b.markers, { y: b.wave.y, h: b.wave.h });
     ctx.fillStyle = css('--muted');
     ctx.font = '12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
     ctx.textBaseline = 'middle';
     if (!project.sections.length) ctx.fillText('Sections: press Split (S) at the start of each part', 8, b.sections.y + b.sections.h / 2);
     if (!project.markers.length) ctx.fillText('Markers: tap Mark (M) on hits while it plays', 8, b.markers.y + b.markers.h / 2);
-  }, [song, project.sections, project.markers, names, view, width, theme, duration]);
+    ctx.fillText(a?.energy.values.length ? 'Energy' : 'Energy: appears after analysis', 8, b.energy.y + 11);
+  }, [song, project.sections, project.markers, project.analysis, project.downbeatOffset, names, view, width, theme, duration]);
 
   useEffect(() => {
     const ctx = prepare(miniBase.current!, width, MINI);
@@ -303,12 +312,12 @@ export function Timeline() {
         y,
         () => s.seek(timeAt(x)),
         () => {
-          gesture.current = { kind: 'select', anchor: timeAt(x) };
+          gesture.current = { kind: 'select', anchor: s.snapT(timeAt(x), 'edge') };
           navigator.vibrate?.(10);
         },
       );
     } else if (e.shiftKey) {
-      gesture.current = { kind: 'select', anchor: timeAt(x) };
+      gesture.current = { kind: 'select', anchor: s.snapT(timeAt(x), 'edge', e.altKey) };
     } else {
       gesture.current = { kind: 'scrub' };
       s.seek(timeAt(x));
@@ -349,18 +358,19 @@ export function Timeline() {
         s.seek(timeAt(x));
         break;
       case 'select': {
-        const t = timeAt(x);
+        const t = s.snapT(timeAt(x), 'edge', e.altKey);
         s.setSelection({ start: Math.min(g.anchor, t), end: Math.max(g.anchor, t) });
         requestFrame();
         break;
       }
       case 'edge':
-        s.edit((p) => moveBoundary(p, g.leftId, timeAt(x)), g.key);
+        s.edit((p) => moveBoundary(p, g.leftId, s.snapT(timeAt(x), 'edge', e.altKey)), g.key);
         break;
       case 'marker': {
         if (!g.moved && Math.abs(x - g.x0) < 3) break;
         g.moved = true;
-        const t = Math.max(0, Math.min(duration, g.t0 + (x - g.x0) / s.view.pxPerSec));
+        const raw = Math.max(0, Math.min(duration, g.t0 + (x - g.x0) / s.view.pxPerSec));
+        const t = s.snapT(raw, 'marker', e.altKey);
         s.edit((p) => updateMarker(p, g.id, { time: t }), g.key);
         break;
       }

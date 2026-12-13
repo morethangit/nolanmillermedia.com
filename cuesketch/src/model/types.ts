@@ -51,6 +51,7 @@ export type Section = {
   linkedTo?: string; // e.g. Chorus 2 inherits Chorus 1's look
   note?: string;
   accepted: boolean; // false = an automatic suggestion not yet confirmed
+  group?: string; // analysis grouping of repeats ("A", "B"…), for suggestions
 };
 
 export const MARKER_KINDS = ['hit', 'change', 'cue', 'idea'] as const;

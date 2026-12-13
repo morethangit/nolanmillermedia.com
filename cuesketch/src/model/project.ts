@@ -78,7 +78,8 @@ export function sectionNames(sections: Section[]): Map<string, string> {
     const n = (counts.get(s.label) ?? 0) + 1;
     counts.set(s.label, n);
     const base = LABEL_NAMES[s.label];
-    out.set(s.id, s.name?.trim() || ((totals.get(s.label) ?? 0) > 1 ? `${base} ${n}` : base));
+    const auto = !s.accepted && s.label === 'custom' && s.group ? `Part ${s.group}` : (totals.get(s.label) ?? 0) > 1 ? `${base} ${n}` : base;
+    out.set(s.id, s.name?.trim() || auto);
   }
   return out;
 }

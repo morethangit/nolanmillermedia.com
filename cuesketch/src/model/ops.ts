@@ -93,14 +93,29 @@ export function updateSection(p: Project, id: string, patch: Partial<Omit<Sectio
   return { ...p, sections: p.sections.map((s) => (s.id === id ? { ...s, ...patch } : s)) };
 }
 
-/** Change type; the colour follows unless the user had picked their own. */
+/**
+ * Change type; the colour follows unless the user had picked their own. Typing a suggestion
+ * accepts it and swaps its provisional group colour for the type's colour.
+ */
 export function setLabel(p: Project, id: string, label: SectionLabel): Project {
   return {
     ...p,
     sections: p.sections.map((s) =>
-      s.id !== id ? s : { ...s, label, color: s.color === LABEL_COLORS[s.label] ? LABEL_COLORS[label] : s.color },
+      s.id !== id
+        ? s
+        : {
+            ...s,
+            label,
+            accepted: true,
+            color: !s.accepted || s.color === LABEL_COLORS[s.label] ? LABEL_COLORS[label] : s.color,
+          },
     ),
   };
+}
+
+export function acceptAll(p: Project): Project {
+  if (p.sections.every((s) => s.accepted)) return p;
+  return { ...p, sections: p.sections.map((s) => (s.accepted ? s : { ...s, accepted: true })) };
 }
 
 /** Link `id` to an earlier section so it shares its look. Chains resolve to the root. */

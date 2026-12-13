@@ -1,5 +1,45 @@
 # Changelog
 
+## Phase 3 — Analysis (2026-12-13)
+
+- **Automatic analysis on import**, in a Web Worker so playback and editing stay responsive. A 6-minute song
+  takes about 1–2 s on a laptop. Shows progress in the Song panel, with a Cancel button. Results are stored in the
+  project (`analysis`), so a project is never analysed twice unless you press **Re-analyse**.
+  - **Tempo + beat grid**: onset-strength autocorrelation with a tempo prior, then dynamic-programming beat
+    tracking (Ellis 2007). Reported BPM is the least-squares fit over the tracked beats.
+  - **Beat 1 (downbeats)**: chooses the bar phase where low-frequency onsets (kick) and harmony changes land.
+  - **Key**: chroma + Krumhansl–Kessler profiles (major/minor).
+  - **Energy curve**: RMS every 0.1 s, drawn as a new lane under the markers.
+  - **Suggested sections**: bar-synchronous chroma and timbre (MFCC) self-similarity, checkerboard novelty,
+    boundaries snapped to bars (preferring 4-bar phrases). Sections that sound alike get the same group letter and
+    colour ("Part B" … "Part B"), so you can see likely repeats. They appear dashed until you give one a type or
+    press **Accept all**. If you already had sections, the suggestions are kept aside and offered as "Use the
+    suggested sections instead" (undoable).
+- **Every result is an editable suggestion** (Song panel → Tempo, key and structure):
+  - **Feels like ½ / ×2** (and ÷3 / ×3 in 6/8 or 12/8) to fix half/double-time picks.
+  - **Time signature** 4/4, 3/4, 6/8, 12/8, 2/4.
+  - **Beat 1 is here**: put the playhead on a downbeat and press it.
+  - **Grid ← / → 10 ms** nudges.
+  - **Tap tempo…**: play the song and tap along from beat 1 (eight taps or more). Uses the calibrated tap latency,
+    fits a straight line through the taps, and replaces the grid. Good for rubato or drumless ballads.
+  - **Import allin1…**: load the JSON from the allin1 analyzer run on a computer. Its beats, downbeats and
+    sections replace ours (sections as suggestions).
+- **Bar.beat readout** next to the time (16.1 = bar 16, beat 1), plus BPM and key on wide screens.
+- **Beat grid on the waveform**: faint lines for beats, stronger lines with bar numbers for downbeats.
+- **Snap** (toolbar): Off / Beat / Bar. Split, selections, section edges and marker drags snap to the grid; hold
+  Alt (Option) while dragging to skip it. Taps on the Mark button are **not** snapped, so live marks keep their
+  real timing.
+
+### Deviations from the plan
+
+- **Own TypeScript DSP instead of essentia.js** (your choice). essentia.js is AGPL-3.0, which would cover the
+  whole app, and its WASM is ~585 KB gzipped, over the 500 KB limit. The analysis code adds about 10 KB.
+- The `Section` type gained an optional `group` (the similarity letter). Older projects and backups still load.
+- **Test set**: the automated tests use synthetic songs (128, 96, 140 and 120 BPM in 4/4, a 72 BPM ballad
+  checked for the half/double offer, a 6/8 song, plus key and ABAB-structure cases). The plan's real 10-song
+  check (two slow worship ballads, one 6/8 song) can't run here because the audio is copyrighted and stays on
+  your device. Please run it before accepting this phase.
+
 ## Phase 2 — Sections, markers, persistence, backup (2026-12-13)
 
 - **Projects**: every imported song is a project (the `Project` schema from the plan, `schema: 1`), stored in

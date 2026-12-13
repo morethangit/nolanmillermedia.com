@@ -49,6 +49,21 @@ export function Toolbar() {
           )}
         </div>
         <label className="group speed">
+          <span className="muted small label">Snap</span>
+          <select
+            className="btn"
+            value={s.snap}
+            onChange={(e) => s.setSnap(e.target.value as typeof s.snap)}
+            aria-label="Snap"
+            title="Snap edges and markers (hold Alt to bypass)"
+          >
+            <option value="off">Snap off</option>
+            <option value="beat">Beat</option>
+            <option value="bar">Bar</option>
+            <option value="section">Section edges</option>
+          </select>
+        </label>
+        <label className="group speed">
           <span className="muted small label">Speed</span>
           <select className="btn" value={s.rate} onChange={(e) => s.setRate(Number(e.target.value))} aria-label="Playback speed">
             {SPEEDS.map((r) => (
@@ -72,7 +87,7 @@ export function Toolbar() {
       <p className="hints muted small">
         {s.rate < 1 && <span className="warn-text">Slower speeds also lower the pitch. </span>}
         <span className="desktop-only">
-          Space play · S split · M mark · [ ] markers · Shift-drag select · ⌘-scroll zoom · drag section edges · ⌘Z undo
+          Space play · S split · M mark · [ ] markers · Shift-drag select · ⌘-scroll zoom · drag section edges · Alt-drag skips snap · ⌘Z undo
         </span>
         <span className="touch-only">Tap a section or marker to edit · drag to scroll · pinch to zoom · long-press to select</span>
       </p>

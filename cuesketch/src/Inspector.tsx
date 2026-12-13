@@ -3,16 +3,17 @@ import { formatTime } from './audio/clock';
 import { linkSection, mergeWithNext, rootOf, setLabel, updateMarker, updateSection } from './model/ops';
 import { KIND_COLORS, KIND_NAMES, LABEL_COLORS, SHORT_NAMES, sectionNames } from './model/project';
 import { MARKER_KINDS, SECTION_LABELS, type Marker, type Project, type Section } from './model/types';
+import { AnalysisPanel } from './AnalysisPanel';
 import { needsBackup, useStore } from './store';
 
-export function Inspector(props: { onBackup: () => void }) {
+export function Inspector(props: { onBackup: () => void; onTapTempo: () => void }) {
   const project = useStore((s) => s.project)!;
   const selected = useStore((s) => s.selected);
   const sec = selected?.kind === 'section' ? project.sections.find((s) => s.id === selected.id) : undefined;
   const mk = selected?.kind === 'marker' ? project.markers.find((m) => m.id === selected.id) : undefined;
   return (
     <aside className="inspector" aria-label="Inspector">
-      {sec ? <SectionPanel project={project} s={sec} /> : mk ? <MarkerPanel m={mk} /> : <SongPanel project={project} onBackup={props.onBackup} />}
+      {sec ? <SectionPanel project={project} s={sec} /> : mk ? <MarkerPanel m={mk} /> : <SongPanel project={project} onBackup={props.onBackup} onTapTempo={props.onTapTempo} />}
     </aside>
   );
 }
@@ -46,7 +47,7 @@ function SectionPanel({ project, s }: { project: Project; s: Section }) {
       <Head title={names.get(s.id) ?? ''} sub={`${formatTime(s.start)} – ${formatTime(s.end)} · ${formatTime(s.end - s.start, 1)}`} color={s.color} />
       {!s.accepted && (
         <div className="suggest">
-          Suggested section.
+          Suggested section{s.group ? ` (group ${s.group})` : ''}. Pick a type to accept it.
           <button className="btn small primary" onClick={() => edit((p) => updateSection(p, s.id, { accepted: true }))}>
             Accept
           </button>
@@ -272,7 +273,7 @@ function MarkerPanel({ m }: { m: Marker }) {
   );
 }
 
-function SongPanel({ project, onBackup }: { project: Project; onBackup: () => void }) {
+function SongPanel({ project, onBackup, onTapTempo }: { project: Project; onBackup: () => void; onTapTempo: () => void }) {
   const edit = useStore((x) => x.edit);
   const lastBackupAt = useStore((s) => s.lastBackupAt);
   const st = useStore.getState();
@@ -287,6 +288,7 @@ function SongPanel({ project, onBackup }: { project: Project; onBackup: () => vo
           </div>
         </div>
       </header>
+      <AnalysisPanel project={project} onTapTempo={onTapTempo} />
       <label className="field">
         <span className="label">Title</span>
         <input
@@ -329,8 +331,8 @@ function SongPanel({ project, onBackup }: { project: Project; onBackup: () => vo
         </button>
       </div>
       <p className="muted small">
-        Tip: select a section by tapping it in the top lane; tap a marker flag in the bottom lane. Select nothing to see
-        this panel.
+        Tip: tap a section in the top lane or a marker flag in the lane under the waveform to edit it. Close it (✕) to
+        come back here.
       </p>
     </div>
   );

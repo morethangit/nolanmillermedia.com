@@ -2,9 +2,15 @@ import { create } from 'zustand';
 import { engine } from './audio/AudioEngine';
 import type { LoopRange } from './audio/clock';
 import { computePeaks, decodePeaks, encodePeaks, type Peaks } from './audio/peaks';
-import { addMarker, deleteMarker, deleteSection, nextMarker, prevMarker, splitAt } from './model/ops';
+import { runAnalysis, type AnalysisJob } from './analysis/client';
+import type { AnalysisResult } from './analysis/analyze';
+import {
+  beatsPerBar, downbeatsFrom, nearestBeat, parseAllin1, retempo, shiftGrid, snapTime, suggestionSections, uniformGrid,
+  withDownbeats, type SnapMode, type TempoFactor,
+} from './model/grid';
+import { acceptAll, addMarker, deleteMarker, deleteSection, nextMarker, prevMarker, splitAt } from './model/ops';
 import { migrate, newProject, uid } from './model/project';
-import type { MarkerKind, Project } from './model/types';
+import type { Analysis, MarkerKind, Project } from './model/types';
 import { audioPath, extOf, peaksPath, readFile, sha256, writeFile, type AssetRef } from './storage/assets';
 import { exportBundle, exportPlan, importProjectFile } from './storage/bundle';
 import { deleteProject, getMeta, getProject, listProjects, markBackedUp, saveProject, setMeta, type ProjectRow } from './storage/db';
@@ -16,6 +22,7 @@ export type Selected = { kind: 'section' | 'marker'; id: string } | null;
 
 const HISTORY_LIMIT = 300;
 const LATENCY_KEY = 'cuesketch.tapLatencyMs';
+const SNAP_KEY = 'cuesketch.snap';
 const OLD_LAST_SONG = 'cuesketch.lastSong'; // Phase 1
 
 type State = {
@@ -39,9 +46,25 @@ type State = {
   view: View;
   viewWidth: number;
   following: boolean;
+  analyzing: { stage: string; fraction: number } | null;
+  snap: SnapMode;
 };
 
 type Actions = {
+  analyze(auto?: boolean): void;
+  cancelAnalysis(): void;
+  setTempo(how: TempoFactor): void;
+  setBeatOne(t?: number): void;
+  setTimeSignature(ts: [number, number]): void;
+  nudgeGrid(dt: number): void;
+  applyTapGrid(bpm: number, first: number): void;
+  importAllin1(file: File): Promise<void>;
+  applySuggestions(): void;
+  acceptAllSections(): void;
+  setSnap(mode: SnapMode): void;
+  /** Snap a time per the current mode. `what` decides which modes apply; Alt (`bypass`) skips snapping. */
+  snapT(t: number, what: 'marker' | 'edge', bypass?: boolean): number;
+
   importAudio(file: File): Promise<void>;
   relinkAudio(file: File): Promise<void>;
   openProject(id: string): Promise<void>;
@@ -98,6 +121,10 @@ export const useStore = create<State & Actions>()((set, get) => {
     set({ playing: engine.playing });
     if (e === 'play') set({ following: true });
   });
+
+  let currentBuffer: AudioBuffer | null = null;
+  let job: AnalysisJob | null = null;
+  const skipAuto = new Set<string>(); // projects whose auto-analysis was cancelled or failed this session
 
   // ── Autosave ──────────────────────────────────────────────────────────
   let saveTimer = 0;
@@ -170,6 +197,8 @@ export const useStore = create<State & Actions>()((set, get) => {
 
   function attach(project: Project, buffer: AudioBuffer | null, song: Song | null, lastBackupAt: string | null) {
     engine.pause();
+    job?.cancel();
+    currentBuffer = buffer;
     if (buffer) engine.load(buffer);
     else engine.unload();
     engine.setRate(get().rate);
@@ -191,6 +220,7 @@ export const useStore = create<State & Actions>()((set, get) => {
     });
     coalesceKey = null;
     void setMeta('lastProjectId', project.id);
+    if (buffer && !project.analysis) setTimeout(() => get().analyze(true), 50);
   }
 
   async function openAudioFor(p: Project): Promise<{ buffer: AudioBuffer | null; song: Song | null }> {
@@ -224,6 +254,145 @@ export const useStore = create<State & Actions>()((set, get) => {
     view: { start: 0, pxPerSec: 10 },
     viewWidth: 800,
     following: true,
+    analyzing: null,
+    snap: ((localStorage.getItem(SNAP_KEY) as SnapMode | null) ?? 'beat'),
+
+    // ── Analysis ─────────────────────────────────────────────────────
+    analyze(auto = false) {
+      const p = get().project;
+      if (!p || !currentBuffer || job) return;
+      if (auto && skipAuto.has(p.id)) return;
+      const pid = p.id;
+      set({ analyzing: { stage: 'Starting', fraction: 0 } });
+      job = runAnalysis(currentBuffer, beatsPerBar(p.timeSignature), (stage, fraction) => set({ analyzing: { stage, fraction } }));
+      job.promise.then(
+        (r) => {
+          job = null;
+          set({ analyzing: null });
+          if (get().project?.id !== pid) return;
+          get().edit((q) => applyAnalysis(q, r, duration()));
+          const n = get().project?.sections.filter((x) => !x.accepted).length ?? 0;
+          set({ notice: `Analysed in ${(r.ms / 1000).toFixed(1)} s: ${r.bpm || '?'} BPM${r.key ? `, key ${r.key}` : ''}${n ? `, ${n} suggested sections` : ''}. Check beat 1 and the tempo.` });
+        },
+        (e: Error) => {
+          job = null;
+          set({ analyzing: null });
+          skipAuto.add(pid);
+          if (e.message !== 'cancelled') set({ error: `Analysis failed: ${e.message}` });
+        },
+      );
+    },
+
+    cancelAnalysis() {
+      const pid = get().project?.id;
+      if (pid) skipAuto.add(pid);
+      job?.cancel();
+    },
+
+    setTempo(how) {
+      get().edit((p) => {
+        const a = p.analysis;
+        if (!a) return p;
+        const beats = retempo(a.beats, how, p.downbeatOffset);
+        const f = { half: 0.5, double: 2, third: 1 / 3, triple: 3 }[how];
+        return withDownbeats({ ...p, analysis: { ...a, beats, bpm: Math.round(a.bpm * f * 10) / 10 } });
+      });
+    },
+
+    setBeatOne(t) {
+      get().edit((p) => {
+        const a = p.analysis;
+        if (!a?.beats.length) return p;
+        const at = a.beats[nearestBeat(a.beats, t ?? engine.time)]!;
+        return withDownbeats({ ...p, downbeatOffset: at });
+      });
+    },
+
+    setTimeSignature(ts) {
+      get().edit((p) => withDownbeats({ ...p, timeSignature: ts }));
+    },
+
+    nudgeGrid(dt) {
+      get().edit((p) => {
+        const a = p.analysis;
+        if (!a) return p;
+        return withDownbeats({ ...p, downbeatOffset: p.downbeatOffset + dt, analysis: { ...a, beats: shiftGrid(a.beats, dt) } });
+      }, 'nudge-grid');
+    },
+
+    applyTapGrid(bpm, first) {
+      get().edit((p) => {
+        const beats = uniformGrid(bpm, first, duration());
+        const prev = p.analysis;
+        const analysis: Analysis = {
+          engine: 'manual',
+          bpm,
+          bpmConfidence: 1,
+          key: prev?.key,
+          beats,
+          energy: prev?.energy ?? { hopSec: 0.1, values: [] },
+          suggestedSections: prev?.suggestedSections,
+        };
+        return withDownbeats({ ...p, downbeatOffset: first, analysis });
+      });
+    },
+
+    async importAllin1(file) {
+      try {
+        const r = parseAllin1(JSON.parse(await file.text()));
+        const p = get().project;
+        if (!p) return;
+        const hasOwn = p.sections.some((x) => x.accepted);
+        const replace = !hasOwn || confirm('Replace your sections with the ones from this allin1 file? (Undo can bring yours back.)');
+        get().edit((q) => {
+          const prev = q.analysis;
+          const suggested = suggestionSections(r.segments, duration());
+          const beatOne = r.downbeats[0] ?? r.beats[0] ?? 0;
+          const next: Project = {
+            ...q,
+            downbeatOffset: beatOne,
+            analysis: {
+              engine: 'allin1',
+              bpm: r.bpm,
+              bpmConfidence: 1,
+              key: prev?.key,
+              beats: r.beats,
+              energy: prev?.energy ?? { hopSec: 0.1, values: [] },
+              suggestedSections: suggested,
+            },
+            sections: replace ? suggested : q.sections,
+          };
+          return withDownbeats(next);
+        });
+        set({ notice: `Imported allin1: ${r.bpm} BPM, ${r.segments.length} sections. They're dashed until you accept them.` });
+      } catch (e) {
+        set({ error: msg(e) });
+      }
+    },
+
+    applySuggestions() {
+      get().edit((p) => {
+        const sug = p.analysis?.suggestedSections;
+        if (!sug?.length) return p;
+        return { ...p, sections: sug.map((x) => ({ ...x })) };
+      });
+    },
+
+    acceptAllSections() {
+      get().edit(acceptAll);
+    },
+
+    setSnap(mode) {
+      localStorage.setItem(SNAP_KEY, mode);
+      set({ snap: mode });
+    },
+
+    snapT(t, what, bypass = false) {
+      const { snap, project } = get();
+      if (bypass || snap === 'off' || !project) return t;
+      if (what === 'edge' && snap === 'section') return t;
+      return snapTime(t, snap, { beats: project.analysis?.beats, downbeats: project.analysis?.downbeats, sections: project.sections });
+    },
 
     // ── Projects ──────────────────────────────────────────────────────
     async importAudio(file) {
@@ -398,7 +567,7 @@ export const useStore = create<State & Actions>()((set, get) => {
     splitAtPlayhead() {
       const p = get().project;
       if (!p) return;
-      const { project, id } = splitAt(p, engine.time, duration());
+      const { project, id } = splitAt(p, get().snapT(engine.time, 'edge'), duration());
       if (!id) return;
       get().edit(() => project);
       set({ selected: { kind: 'section', id } });
@@ -540,3 +709,20 @@ export function needsBackup(p: Project | null, lastBackupAt: string | null): boo
 
 // Read-only handle for the Playwright tests and on-device debugging.
 (globalThis as { __store?: typeof useStore }).__store = useStore;
+
+/** Fold a fresh analysis into a project. Sections are filled with suggestions only if there are none yet. */
+export function applyAnalysis(p: Project, r: AnalysisResult, duration: number): Project {
+  const suggested = suggestionSections(r.sections, duration);
+  const beatOne = r.beats[r.downbeatIndex] ?? 0;
+  const analysis: Analysis = {
+    engine: r.engine,
+    bpm: r.bpm,
+    bpmConfidence: r.bpmConfidence,
+    key: r.key,
+    beats: r.beats,
+    downbeats: downbeatsFrom(r.beats, beatOne, beatsPerBar(p.timeSignature)),
+    energy: r.energy,
+    suggestedSections: suggested,
+  };
+  return { ...p, downbeatOffset: beatOne, analysis, sections: p.sections.length ? p.sections : suggested };
+}
