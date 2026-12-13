@@ -1,5 +1,9 @@
 # Changelog
 
+## Plan changes
+
+- Added Phase 7, **UI rehaul**, at your request. In-browser stem separation moves to Phase 8 (still optional).
+
 ## Phase 4 — ready for review
 
 ### Review views

@@ -58,7 +58,7 @@ PWA requirements:
 - Since iOS 26, any site added to the Home Screen opens as a web app by default ([MacRumors](https://www.macrumors.com/guide/ios-26-safari-features/)). Include an in-app "Install" help sheet with the Share → Add to Home Screen steps.
 - The Home Screen app gets its own storage container, separate from Safari ([web.dev](https://web.dev/articles/storage-for-the-web)). Projects saved in Safari won't appear in the installed app, so export/import is the bridge between them and between devices.
 - Safari's 7-day storage cap does not apply the same way to Home Screen apps, whose clock resets with use ([The Register](https://www.theregister.com/2020/03/26/apple_relax_were_not_totally/)). Still call `navigator.storage.persist()`, show storage usage, and nag for a backup export after edits.
-- Cross-origin isolation (COOP/COEP headers) is needed for threaded WASM in Phase 7. Set it in `vercel.json` or Cloudflare `_headers`; GitHub Pages can't set headers, so it would need the `coi-serviceworker` shim.
+- Cross-origin isolation (COOP/COEP headers) is needed for threaded WASM in Phase 8. Set it in `vercel.json` or Cloudflare `_headers`; GitHub Pages can't set headers, so it would need the `coi-serviceworker` shim.
 
 ## Tech stack and architecture
 
@@ -194,7 +194,7 @@ Uploading stems made elsewhere is the default path and ships first; in-app separ
 - "Listen for" presets: solo drums to mark hits, solo vocals to mark phrase entries.
 - Per-stem energy curves (from analysis) can auto-suggest hit markers on drum onsets.
 
-**Path B — in-browser separation (Phase 7, optional)**
+**Path B — in-browser separation (Phase 8, optional)**
 
 - Run HTDemucs 4-stem (drums, bass, other, vocals) through `onnxruntime-web` on WebGPU in a worker, using the [demucs-web](https://github.com/timcsy/demucs-web) package or the [demucs-onnx](https://stemsplit.github.io/demucs-onnx/browser/) browser examples.
 - The model download is about 170 MB; fetch only on explicit opt-in, cache in OPFS, show progress, and allow cancel.
@@ -258,7 +258,7 @@ Beyond the backup bundle, exports turn the plan into something usable at a progr
 
 ## Build phases
 
-Eight phases, each ending in a demo on desktop and an installed iPhone; backup export lands in Phase 2 because a local-first app with no backup can lose work.
+Nine phases, each ending in a demo on desktop and an installed iPhone; backup export lands in Phase 2 because a local-first app with no backup can lose work.
 
 0. **Scaffold and install.** Vite + React + TS, manifest, service worker, deploy to the free static host, COOP/COEP headers configured.
    - Done when: installs to the iPhone Home Screen and launches offline; installs on desktop Chrome; Lighthouse PWA checks pass.
@@ -274,7 +274,9 @@ Eight phases, each ending in a demo on desktop and an installed iPhone; backup e
    - Done when: 5 stems stay in sync within 20 ms over a full song on desktop and within 40 ms on iPhone, without the app being killed for memory.
 6. **Booth exports.** Cue sheet print view, CSV, Audacity labels, MIDI, palette cards.
    - Done when: the Audacity label file and MIDI file open in Audacity and a DAW with markers at the right times.
-7. **In-browser stem separation (optional).** Opt-in model download, WebGPU worker, chunked processing, OPFS caching.
+7. **UI rehaul** (added at the owner's request, Dec 13 2026). A full design pass now that every main feature exists: a consistent visual system (type scale, spacing, colour, icons), a clearer layout for the timeline, inspector, sheets and top bar on desktop, tablet and phone, fewer and better-grouped controls, keyboard and screen-reader access, and first-run guidance. The owner's specific pain points get collected at the start of the phase and drive it; no change to the data model or project files.
+   - Done when: the owner signs off on the new look on desktop and an installed iPhone; planning a full song takes fewer taps than before on the same test song; every earlier phase's tests still pass.
+8. **In-browser stem separation (optional).** Opt-in model download, WebGPU worker, chunked processing, OPFS caching.
    - Done when: a 4-minute song separates on a recent Mac in a few minutes with the UI still responsive, and the feature is hidden or warned on unsupported devices.
 
 ## Risks and open questions
