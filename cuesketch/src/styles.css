@@ -10,6 +10,11 @@
   --accent-ink: #1a1400;
   --ok: #3ddc97;
   --warn: #ff9f43;
+  --wave: #9fb3d9;
+  --wave-dim: #4d5a75;
+  --playhead: #ff4fa3;
+  --sel: rgb(255 209 102 / .14);
+  --sel-loop: rgb(255 209 102 / .28);
   color-scheme: dark;
 }
 [data-theme='light'] {
@@ -23,6 +28,11 @@
   --accent-ink: #ffffff;
   --ok: #138a5a;
   --warn: #b85c00;
+  --wave: #3d5a8f;
+  --wave-dim: #a3b1cc;
+  --playhead: #d6006e;
+  --sel: rgb(201 138 0 / .14);
+  --sel-loop: rgb(201 138 0 / .3);
   color-scheme: light;
 }
 
@@ -59,7 +69,7 @@ button { font: inherit; color: inherit; }
 .brand img { border-radius: 6px; }
 .song { flex: 1; min-width: 0; }
 .song-title { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
-.readout { display: flex; gap: 10px; font-variant-numeric: tabular-nums; font-family: ui-monospace, 'SF Mono', Menlo, monospace; }
+.readout { display: flex; gap: 6px; align-items: baseline; white-space: nowrap; font-variant-numeric: tabular-nums; font-family: ui-monospace, 'SF Mono', Menlo, monospace; }
 .actions { display: flex; gap: 6px; }
 
 /* Buttons: 44px minimum touch targets */
@@ -86,11 +96,48 @@ button { font: inherit; color: inherit; }
 .empty { max-width: 560px; margin: 0 auto; padding: 48px 20px 24px; text-align: center; }
 .empty h1 { font-size: 24px; line-height: 1.25; margin: 0 0 12px; }
 .empty p { color: var(--muted); }
-.lanes { display: grid; gap: 6px; padding: 12px; opacity: .5; }
+.lanes { display: grid; gap: 6px; padding: 0 12px 12px; opacity: .5; }
 .lane {
   height: 44px; border: 1px dashed var(--line); border-radius: 8px;
-  display: flex; align-items: center; padding: 0 12px; color: var(--muted); font-size: 13px;
+  display: flex; align-items: center; justify-content: space-between; padding: 0 12px; color: var(--muted); font-size: 13px;
 }
+.meta { padding: 0 12px; }
+
+/* Timeline */
+.timeline { padding: 12px 12px 0; display: grid; gap: 8px; }
+.minimap, .wave { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.minimap { height: 42px; }
+.wave { height: 180px; }
+.minimap canvas, .wave canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+canvas.top { touch-action: none; cursor: text; }
+.minimap canvas.top { cursor: pointer; }
+@media (max-width: 599px) { .wave { height: 140px; } .timeline { padding: 8px 8px 0; } }
+
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 12px; }
+.toolbar .group { display: inline-flex; gap: 4px; align-items: center; }
+.toolbar .btn.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.toolbar select.btn { appearance: none; padding: 0 12px; }
+.hints { margin: 0; padding: 0 12px 10px; }
+.warn-text { color: var(--warn); }
+@media (max-width: 599px) {
+  .toolbar { flex-wrap: nowrap; overflow-x: auto; gap: 10px; padding: 8px; scrollbar-width: none; }
+  .toolbar::-webkit-scrollbar { display: none; }
+  .toolbar .group { flex: none; }
+  .toolbar .label { display: none; }
+  .hints { padding: 0 8px 8px; }
+}
+@media (hover: none) { .desktop-only { display: none; } }
+@media (hover: hover) { .touch-only { display: none; } }
+
+.loading { display: flex; gap: 14px; align-items: center; justify-content: center; padding: 48px 20px; }
+.spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent); animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.dropzone {
+  position: fixed; inset: 12px; border: 3px dashed var(--accent); border-radius: 16px;
+  background: rgb(0 0 0 / .55); color: #fff; font-size: 22px; font-weight: 600;
+  display: grid; place-items: center; pointer-events: none; z-index: 10;
+}
+.toast.error { border-color: var(--warn); max-width: calc(100vw - 24px); }
 
 /* Transport: pinned to the bottom for thumb reach */
 .transport {
@@ -140,9 +187,13 @@ button { font: inherit; color: inherit; }
 }
 
 @media (max-width: 599px) {
-  .brand span, .readout .muted, .device-label { display: none; }
+  .brand span, .readout .dur { display: none; }
   .topbar { gap: 8px; padding: 6px 8px; }
   .actions .btn { padding: 0 10px; }
+}
+@media (max-width: 420px) {
+  .transport { gap: 6px; padding-left: 8px; padding-right: 8px; }
+  .transport .mark { min-width: 84px; }
 }
 @media (max-width: 380px) {
   .readout { display: none; }
