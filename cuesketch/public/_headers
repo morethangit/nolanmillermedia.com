@@ -1,0 +1,8 @@
+# Cloudflare Pages / Netlify equivalent of vercel.json headers.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+/sw.js
+  Cache-Control: public, max-age=0, must-revalidate

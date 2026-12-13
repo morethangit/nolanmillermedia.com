@@ -1,0 +1,65 @@
+import { useEffect } from 'react';
+import { refreshStorage, requestPersist, useDevice, type SwState } from './device';
+import { formatBytes } from './platform';
+import { Sheet } from './Sheet';
+import { useTheme } from './theme';
+
+const swText: Record<SwState, string> = {
+  unsupported: 'Not supported in this browser',
+  registering: 'Starting…',
+  active: 'Ready: works offline',
+  'offline-ready': 'Ready: works offline',
+  'update-ready': 'Update downloaded',
+  error: 'Failed to start',
+};
+
+export function DeviceSheet(props: { open: boolean; onClose: () => void }) {
+  const d = useDevice();
+  const [theme, setTheme] = useTheme();
+  useEffect(() => {
+    if (props.open) void refreshStorage();
+  }, [props.open]);
+  const s = d.storage;
+  return (
+    <Sheet open={props.open} onClose={props.onClose} title="This device">
+      <dl className="facts">
+        <dt>Offline</dt>
+        <dd data-testid="sw-state">{swText[d.sw]}</dd>
+        <dt>Running as</dt>
+        <dd>{d.standalone ? 'Installed app' : 'Browser tab'}</dd>
+        <dt>Network</dt>
+        <dd>{d.online ? 'Online' : 'Offline'}</dd>
+        <dt>Storage used</dt>
+        <dd data-testid="storage">{s ? `${formatBytes(s.usage)} of ${formatBytes(s.quota)}` : '—'}</dd>
+        <dt>Storage kept</dt>
+        <dd>
+          {s?.persisted === true && 'Persistent: the browser won’t clear it on its own'}
+          {s?.persisted === false && (
+            <>
+              Best effort: the browser may clear it under pressure{' '}
+              <button className="btn small" onClick={() => void requestPersist()}>
+                Ask again
+              </button>
+            </>
+          )}
+          {(s === null || s.persisted === null) && 'Unknown'}
+        </dd>
+        <dt>Cross-origin isolated</dt>
+        <dd data-testid="isolated">{d.isolated ? 'Yes' : 'No'} <span className="muted">(needed for fast in-app stem separation)</span></dd>
+        <dt>Theme</dt>
+        <dd>
+          <div className="seg" role="radiogroup" aria-label="Theme">
+            {(['dark', 'light'] as const).map((t) => (
+              <button key={t} role="radio" aria-checked={theme === t} className={theme === t ? 'on' : ''} onClick={() => setTheme(t)}>
+                {t === 'dark' ? 'Dark' : 'Light'}
+              </button>
+            ))}
+          </div>
+        </dd>
+        <dt>Version</dt>
+        <dd>{__APP_VERSION__}</dd>
+      </dl>
+      <p className="note">Your audio and projects stay on this device. Nothing is uploaded.</p>
+    </Sheet>
+  );
+}

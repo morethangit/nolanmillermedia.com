@@ -36,3 +36,6 @@
 /images/ysuc.png
 /images/ysuc2.png
 /images/crossroads-console.jpg
+
+# CueSketch app: deployed as its own Vercel project (Root Directory: cuesketch).
+/cuesketch
