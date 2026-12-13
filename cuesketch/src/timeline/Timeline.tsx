@@ -1,40 +1,54 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { formatTime } from '../audio/clock';
 import { requestFrame, useFrame } from '../frame';
+import { moveBoundary, sectionAt, updateMarker } from '../model/ops';
+import { sectionNames } from '../model/project';
+import type { Project } from '../model/types';
 import { useStore } from '../store';
-import { css, drawRuler, drawWave, prepare } from './draw';
+import { css, drawMarkers, drawRuler, drawSections, drawWave, markerColor, prepare } from './draw';
 import { clampView, timeToX, xToTime, zoomAt, type View } from './view';
 
-const RULER = 22;
+export const RULER = 22;
+export const SECTIONS = 34;
+export const MARKERS = 34;
 const MINI = 40;
+
+type Band = 'ruler' | 'sections' | 'wave' | 'markers';
 
 type Gesture =
   | { kind: 'idle' }
-  | { kind: 'pending'; x: number; y: number; timer: number } // touch down, not yet a tap/pan/long-press
+  // Pointer down, not yet a tap or a drag. A tap runs onTap; a drag pans; a long press (wave, touch) selects.
+  | { kind: 'pending'; x: number; y: number; timer: number; onTap: () => void }
   | { kind: 'pan'; x0: number; view0: View }
   | { kind: 'scrub' }
   | { kind: 'select'; anchor: number }
-  | { kind: 'pinch'; d0: number; mid0: number; view0: View };
+  | { kind: 'pinch'; d0: number; mid0: number; view0: View }
+  | { kind: 'edge'; leftId: string; key: string }
+  | { kind: 'marker'; id: string; x0: number; t0: number; moved: boolean; key: string };
+
+let gestureSeq = 0;
 
 export function Timeline() {
   const song = useStore((s) => s.song)!;
+  const project = useStore((s) => s.project)!;
   const view = useStore((s) => s.view);
   const width = useStore((s) => s.viewWidth);
   const selection = useStore((s) => s.selection);
   const loopOn = useStore((s) => s.loopOn);
+  const selected = useStore((s) => s.selected);
   const duration = song.asset.durationSec;
+  const names = useMemo(() => sectionNames(project.sections), [project.sections]);
 
   const boxRef = useRef<HTMLDivElement>(null);
   const miniBase = useRef<HTMLCanvasElement>(null);
   const miniTop = useRef<HTMLCanvasElement>(null);
-  const waveBase = useRef<HTMLCanvasElement>(null);
-  const waveTop = useRef<HTMLCanvasElement>(null);
+  const base = useRef<HTMLCanvasElement>(null);
+  const top = useRef<HTMLCanvasElement>(null);
   const hoverX = useRef<number | null>(null);
   const gesture = useRef<Gesture>({ kind: 'idle' });
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const theme = document.documentElement.dataset.theme;
 
-  // Track width.
   useLayoutEffect(() => {
     const el = boxRef.current!;
     const ro = new ResizeObserver(([e]) => useStore.getState().setViewWidth(Math.floor(e!.contentRect.width)));
@@ -42,38 +56,98 @@ export function Timeline() {
     return () => ro.disconnect();
   }, []);
 
-  const waveH = () => waveBase.current?.clientHeight ?? 140;
+  const H = () => base.current?.clientHeight ?? 240;
+  const bands = () => {
+    const h = H();
+    return {
+      sections: { y: RULER, h: SECTIONS },
+      wave: { y: RULER + SECTIONS, h: h - RULER - SECTIONS - MARKERS },
+      markers: { y: h - MARKERS, h: MARKERS },
+    };
+  };
+  const bandAt = (y: number): Band => {
+    const b = bands();
+    if (y < RULER) return 'ruler';
+    if (y < b.wave.y) return 'sections';
+    if (y < b.markers.y) return 'wave';
+    return 'markers';
+  };
 
-  // Static layers: redraw when the view, size, song or theme changes.
+  // Static layer.
   useEffect(() => {
-    const h = waveH();
-    const ctx = prepare(waveBase.current!, width, h);
+    const h = H();
+    const b = bands();
+    const ctx = prepare(base.current!, width, h);
     drawRuler(ctx, view, width, RULER, duration);
+    drawSections(ctx, project.sections, names, view, width, b.sections, { y: b.wave.y, h: b.wave.h + MARKERS });
     ctx.fillStyle = css('--line');
-    ctx.fillRect(0, RULER + (h - RULER) / 2, width, 1);
-    drawWave(ctx, song.peaks, view, width, RULER + 4, h - RULER - 8, css('--wave'));
-  }, [song, view, width, theme, duration]);
+    ctx.fillRect(0, b.wave.y + b.wave.h / 2, width, 1);
+    ctx.fillRect(0, b.markers.y, width, 1);
+    drawWave(ctx, song.peaks, view, width, b.wave.y + 4, b.wave.h - 8, css('--wave'));
+    drawMarkers(ctx, project.markers, view, width, b.markers, { y: b.wave.y, h: b.wave.h });
+    ctx.fillStyle = css('--muted');
+    ctx.font = '12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    ctx.textBaseline = 'middle';
+    if (!project.sections.length) ctx.fillText('Sections: press Split (S) at the start of each part', 8, b.sections.y + b.sections.h / 2);
+    if (!project.markers.length) ctx.fillText('Markers: tap Mark (M) on hits while it plays', 8, b.markers.y + b.markers.h / 2);
+  }, [song, project.sections, project.markers, names, view, width, theme, duration]);
 
   useEffect(() => {
     const ctx = prepare(miniBase.current!, width, MINI);
-    drawWave(ctx, song.peaks, { start: 0, pxPerSec: width / duration }, width, 2, MINI - 4, css('--wave-dim'));
-  }, [song, width, theme, duration]);
+    const k = width / duration;
+    for (const s of project.sections) {
+      ctx.globalAlpha = s.accepted ? 0.35 : 0.15;
+      ctx.fillStyle = s.color;
+      ctx.fillRect(s.start * k, 0, (s.end - s.start) * k, MINI);
+    }
+    ctx.globalAlpha = 1;
+    drawWave(ctx, song.peaks, { start: 0, pxPerSec: k }, width, 2, MINI - 4, css('--wave-dim'));
+    for (const m of project.markers) {
+      ctx.fillStyle = markerColor(m);
+      ctx.fillRect(Math.round(m.time * k), MINI - 6, 1, 6);
+    }
+  }, [song, project.sections, project.markers, width, theme, duration]);
 
-  // Moving layers: playhead, selection, hover, viewport box.
+  // Moving layer.
   useFrame(
     (t) => {
       useStore.getState().tick(t);
       const v = useStore.getState().view;
-      const h = waveH();
-      const ctx = prepare(waveTop.current!, width, h);
+      const h = H();
+      const b = bands();
+      const ctx = prepare(top.current!, width, h);
       if (selection) {
         const a = timeToX(v, selection.start);
-        const b = timeToX(v, selection.end);
+        const z = timeToX(v, selection.end);
         ctx.fillStyle = loopOn ? css('--sel-loop') : css('--sel');
-        ctx.fillRect(a, RULER, b - a, h - RULER);
+        ctx.fillRect(a, b.wave.y, z - a, b.wave.h);
         ctx.fillStyle = css('--accent');
         ctx.fillRect(a, 0, 1.5, h);
-        ctx.fillRect(b - 1.5, 0, 1.5, h);
+        ctx.fillRect(z - 1.5, 0, 1.5, h);
+      }
+      if (selected?.kind === 'section') {
+        const s = project.sections.find((x) => x.id === selected.id);
+        if (s) {
+          const a = timeToX(v, s.start);
+          const z = timeToX(v, s.end);
+          ctx.strokeStyle = css('--text');
+          ctx.lineWidth = 2;
+          ctx.strokeRect(a + 1, b.sections.y + 1, z - a - 2, b.sections.h - 2);
+          // Grips on movable edges.
+          ctx.fillStyle = css('--text');
+          if (s.start > 0) ctx.fillRect(a - 3, b.sections.y + 6, 6, b.sections.h - 12);
+          if (s.end < duration) ctx.fillRect(z - 3, b.sections.y + 6, 6, b.sections.h - 12);
+        }
+      } else if (selected?.kind === 'marker') {
+        const m = project.markers.find((x) => x.id === selected.id);
+        if (m) {
+          const x = timeToX(v, m.time);
+          ctx.strokeStyle = css('--text');
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x - 6, b.markers.y + 1, 20, b.markers.h - 2);
+          ctx.fillStyle = markerColor(m);
+          ctx.fillRect(x - 1, b.wave.y, 2, b.wave.h);
+        }
       }
       if (hoverX.current !== null) {
         ctx.fillStyle = css('--muted');
@@ -83,10 +157,10 @@ export function Timeline() {
         const tw = ctx.measureText(label).width + 8;
         const lx = Math.min(hoverX.current + 4, width - tw);
         ctx.fillStyle = css('--panel-2');
-        ctx.fillRect(lx, RULER + 2, tw, 16);
+        ctx.fillRect(lx, b.wave.y + 2, tw, 16);
         ctx.fillStyle = css('--text');
         ctx.textBaseline = 'middle';
-        ctx.fillText(label, lx + 4, RULER + 10);
+        ctx.fillText(label, lx + 4, b.wave.y + 10);
       }
       const px = timeToX(v, t);
       ctx.fillStyle = css('--playhead');
@@ -109,21 +183,19 @@ export function Timeline() {
       m.fillStyle = css('--playhead');
       m.fillRect(Math.round(t * k) - 1, 0, 2, MINI);
     },
-    [width, selection, loopOn, theme, view, song],
+    [width, selection, loopOn, theme, view, song, selected, project.sections, project.markers],
   );
 
-  // Wheel: Ctrl/⌘ or trackpad pinch zooms, horizontal scroll pans. Needs a non-passive listener.
   useEffect(() => {
-    const el = waveTop.current!;
+    const el = top.current!;
     const onWheel = (e: WheelEvent) => {
       const s = useStore.getState();
-      const x = e.offsetX;
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault();
-        s.setView(zoomAt(s.view, Math.exp(-e.deltaY * 0.01), x, s.viewWidth, duration), true);
+        s.setView(zoomAt(s.view, Math.exp(-e.deltaY * 0.01), e.offsetX, s.viewWidth, duration), true);
       } else {
         const dx = e.shiftKey ? e.deltaY : e.deltaX;
-        if (Math.abs(dx) < Math.abs(e.deltaY) && !e.shiftKey) return; // vertical scroll: let the page scroll
+        if (Math.abs(dx) < Math.abs(e.deltaY) && !e.shiftKey) return;
         e.preventDefault();
         s.setView({ ...s.view, start: s.view.start + dx / s.view.pxPerSec }, true);
       }
@@ -132,30 +204,109 @@ export function Timeline() {
     return () => el.removeEventListener('wheel', onWheel);
   }, [duration]);
 
-  const localX = (e: { clientX: number }) => e.clientX - waveTop.current!.getBoundingClientRect().left;
+  const local = (e: { clientX: number; clientY: number }) => {
+    const r = top.current!.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
   const timeAt = (x: number) => Math.max(0, Math.min(duration, xToTime(useStore.getState().view, x)));
 
+  /** Boundary under x, as the id of the section to its left. Touch only grabs edges of the selected section. */
+  function edgeAt(p: Project, x: number, touch: boolean): string | null {
+    const v = useStore.getState().view;
+    const tol = touch ? 18 : 6;
+    const sel = useStore.getState().selected;
+    const secs = p.sections;
+    let best: string | null = null;
+    let bestD = tol;
+    for (let i = 0; i < secs.length - 1; i++) {
+      const left = secs[i]!;
+      const right = secs[i + 1]!;
+      if (touch && !(sel?.kind === 'section' && (sel.id === left.id || sel.id === right.id))) continue;
+      const d = Math.abs(timeToX(v, left.end) - x);
+      if (d <= bestD) {
+        bestD = d;
+        best = left.id;
+      }
+    }
+    return best;
+  }
+
+  function markerAt(p: Project, x: number, touch: boolean): string | null {
+    const v = useStore.getState().view;
+    const tol = touch ? 16 : 8;
+    let best: string | null = null;
+    let bestD = tol;
+    for (const m of p.markers) {
+      const d = Math.abs(timeToX(v, m.time) + 3 - x); // the flag sits just right of the line
+      if (d <= bestD) {
+        bestD = d;
+        best = m.id;
+      }
+    }
+    return best;
+  }
+
+  function pending(x: number, y: number, onTap: () => void, longPress?: () => void): Gesture {
+    const timer = longPress ? window.setTimeout(longPress, 450) : 0;
+    return { kind: 'pending', x, y, timer, onTap };
+  }
+
   function onDown(e: React.PointerEvent) {
-    const el = e.currentTarget as HTMLElement;
-    el.setPointerCapture(e.pointerId);
-    const x = localX(e);
-    pointers.current.set(e.pointerId, { x, y: e.clientY });
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    const { x, y } = local(e);
+    pointers.current.set(e.pointerId, { x, y });
     const g = gesture.current;
     if (g.kind === 'pending') clearTimeout(g.timer);
     const s = useStore.getState();
+    const p = s.project!;
+    const touch = e.pointerType !== 'mouse';
+    const gid = ++gestureSeq;
 
     if (pointers.current.size === 2) {
-      const [p, q] = two(pointers.current);
-      gesture.current = { kind: 'pinch', d0: Math.max(10, Math.abs(p.x - q.x)), mid0: (p.x + q.x) / 2, view0: s.view };
+      const [a, b] = two(pointers.current);
+      gesture.current = { kind: 'pinch', d0: Math.max(10, Math.abs(a.x - b.x)), mid0: (a.x + b.x) / 2, view0: s.view };
       return;
     }
-    if (e.pointerType === 'touch') {
-      const timer = window.setTimeout(() => {
-        // Long press: start a selection at the finger.
-        gesture.current = { kind: 'select', anchor: timeAt(x) };
-        navigator.vibrate?.(10);
-      }, 450);
-      gesture.current = { kind: 'pending', x, y: e.clientY, timer };
+
+    const band = bandAt(y);
+    if (band === 'sections') {
+      const edge = edgeAt(p, x, touch);
+      if (edge) {
+        gesture.current = { kind: 'edge', leftId: edge, key: `edge${gid}` };
+        return;
+      }
+      const sec = sectionAt(p.sections, timeAt(x));
+      gesture.current = pending(x, y, () => s.select(sec ? { kind: 'section', id: sec.id } : null));
+      return;
+    }
+    if (band === 'markers') {
+      const id = markerAt(p, x, touch);
+      const isSel = id && s.selected?.kind === 'marker' && s.selected.id === id;
+      if (id && (!touch || isSel)) {
+        const m = p.markers.find((q) => q.id === id)!;
+        gesture.current = { kind: 'marker', id, x0: x, t0: m.time, moved: false, key: `marker${gid}` };
+        return;
+      }
+      gesture.current = pending(x, y, () => {
+        if (id) s.select({ kind: 'marker', id });
+        else {
+          s.select(null);
+          s.seek(timeAt(x));
+        }
+      });
+      return;
+    }
+    // Ruler and waveform.
+    if (touch) {
+      gesture.current = pending(
+        x,
+        y,
+        () => s.seek(timeAt(x)),
+        () => {
+          gesture.current = { kind: 'select', anchor: timeAt(x) };
+          navigator.vibrate?.(10);
+        },
+      );
     } else if (e.shiftKey) {
       gesture.current = { kind: 'select', anchor: timeAt(x) };
     } else {
@@ -165,19 +316,27 @@ export function Timeline() {
   }
 
   function onMove(e: React.PointerEvent) {
-    const x = localX(e);
+    const { x, y } = local(e);
     const s = useStore.getState();
     if (e.pointerType === 'mouse' && e.buttons === 0) {
-      hoverX.current = x;
+      hoverX.current = bandAt(y) === 'wave' ? x : null;
+      const p = s.project!;
+      const el = top.current!;
+      const band = bandAt(y);
+      el.style.cursor =
+        band === 'sections' && edgeAt(p, x, false) ? 'ew-resize'
+        : band === 'markers' && markerAt(p, x, false) ? 'grab'
+        : band === 'sections' || band === 'markers' ? 'pointer'
+        : 'text';
       requestFrame();
       return;
     }
     if (!pointers.current.has(e.pointerId)) return;
-    pointers.current.set(e.pointerId, { x, y: e.clientY });
+    pointers.current.set(e.pointerId, { x, y });
     const g = gesture.current;
     switch (g.kind) {
       case 'pending':
-        if (Math.hypot(x - g.x, e.clientY - g.y) > 8) {
+        if (Math.hypot(x - g.x, y - g.y) > 8) {
           clearTimeout(g.timer);
           gesture.current = { kind: 'pan', x0: g.x, view0: s.view };
           s.setView({ ...s.view, start: s.view.start - (x - g.x) / s.view.pxPerSec }, true);
@@ -195,10 +354,20 @@ export function Timeline() {
         requestFrame();
         break;
       }
+      case 'edge':
+        s.edit((p) => moveBoundary(p, g.leftId, timeAt(x)), g.key);
+        break;
+      case 'marker': {
+        if (!g.moved && Math.abs(x - g.x0) < 3) break;
+        g.moved = true;
+        const t = Math.max(0, Math.min(duration, g.t0 + (x - g.x0) / s.view.pxPerSec));
+        s.edit((p) => updateMarker(p, g.id, { time: t }), g.key);
+        break;
+      }
       case 'pinch': {
-        const [p, q] = two(pointers.current);
-        const d = Math.max(10, Math.abs(p.x - q.x));
-        const mid = (p.x + q.x) / 2;
+        const [a, b] = two(pointers.current);
+        const d = Math.max(10, Math.abs(a.x - b.x));
+        const mid = (a.x + b.x) / 2;
         const z = zoomAt(g.view0, d / g.d0, g.mid0, s.viewWidth, duration);
         s.setView(clampView({ ...z, start: z.start - (mid - g.mid0) / z.pxPerSec }, s.viewWidth, duration), true);
         break;
@@ -209,9 +378,15 @@ export function Timeline() {
   function onUp(e: React.PointerEvent) {
     pointers.current.delete(e.pointerId);
     const g = gesture.current;
+    const s = useStore.getState();
     if (g.kind === 'pending') {
       clearTimeout(g.timer);
-      useStore.getState().seek(timeAt(g.x)); // a tap
+      if (e.type === 'pointerup') g.onTap();
+    } else if (g.kind === 'marker') {
+      s.select({ kind: 'marker', id: g.id });
+      s.endGesture();
+    } else if (g.kind === 'edge') {
+      s.endGesture();
     }
     gesture.current = { kind: 'idle' };
   }
@@ -237,10 +412,10 @@ export function Timeline() {
         <canvas ref={miniBase} />
         <canvas ref={miniTop} className="top" data-testid="minimap" onPointerDown={miniSeek} onPointerMove={miniSeek} />
       </div>
-      <div className="wave" aria-label="Waveform">
-        <canvas ref={waveBase} />
+      <div className="stage" aria-label="Timeline: sections, waveform and markers">
+        <canvas ref={base} />
         <canvas
-          ref={waveTop}
+          ref={top}
           className="top"
           data-testid="waveform"
           onPointerDown={onDown}

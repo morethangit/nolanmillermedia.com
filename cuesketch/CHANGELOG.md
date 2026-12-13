@@ -1,5 +1,55 @@
 # Changelog
 
+## Phase 2 — Sections, markers, persistence, backup (2026-12-13)
+
+- **Projects**: every imported song is a project (the `Project` schema from the plan, `schema: 1`), stored in
+  IndexedDB via Dexie and autosaved 0.4 s after each edit and whenever the app is hidden. The last project reopens
+  on launch. Phase 1's "last song" carries over as a project.
+- **Projects sheet** (tap the logo): search, open, new from a song, import a backup, and per project back up,
+  duplicate or delete (audio is removed only when no other project uses it). Shows duration, counts, size, last
+  edit and last backup.
+- **Sections lane** above the waveform: colour per type (rekordbox-style defaults), auto-numbered names
+  ("Chorus 2"), a faint tint behind the waveform, dashed style for unaccepted suggestions (ready for Phase 3).
+  - **Split** at the playhead (S, or the Split button). The first split makes Intro | Verse; sections then always
+    cover the whole song with no gaps.
+  - Drag a boundary to move it (mouse: any boundary; touch: the edges of the selected section, which show grips).
+  - Inspector: one-tap type chips, name, colour (hex shown), **Same look as** (link Chorus 2 → Chorus 1; it
+    inherits intensity now and palette/themes in Phase 4), intensity 0–100, notes, go to start, loop it,
+    merge, delete.
+- **Markers lane** below the waveform: kinds hit / look change / cue / idea, with a label, optional length (shown
+  as a range bar, like an MA3 range marker), colour and notes. ±10 ms / ±100 ms nudges. Labels are clipped
+  with an ellipsis before the next marker.
+  - **Tap-to-mark**: the big Mark button (fires on touch-down, not release) or M, while playing.
+  - **Latency calibration** (Device → Tap timing → Calibrate): tap along to 20 clicks; the median offset is
+    subtracted from every mark made while playing.
+  - Previous/next marker: ⏮ ⏭ buttons or `[` `]`.
+- **Undo/redo**: ⌘Z / ⇧⌘Z / Ctrl+Y and toolbar buttons. A whole drag, or typing in one field, is one step.
+- **Backup**: `.cuesketch` bundles (zip of `project.json`, `audio/<sha256>.<ext>`, `peaks/<sha256>.bin`) and
+  plan-only `.json`. On phones the file goes to the share sheet (Save to Files, AirDrop); on desktop it downloads.
+  Import by drop or from the Projects sheet. If the project already exists, the app asks whether to replace it or
+  keep both. Plan-only imports ask to re-link the audio and check its SHA-256 (with a warning and "use anyway"
+  if it differs). Files from a newer schema are refused with a clear message.
+- **Backup nudge**: the Song panel shows the last backup date, and the logo gets an orange dot when there are edits
+  and no backup in the last day.
+- Desktop: inspector is a right-hand column. Phone: inspector sits under the timeline; the transport has
+  ⏮ ▶ ⏭, Split and a wide Mark button.
+- Tests: section/marker operations, linking, migrations, bundle round-trip, calibration maths (Vitest);
+  split/label/rename/drag/undo, tap-to-mark with compensation, prev/next, reload restores everything,
+  full-backup round-trip into an empty browser, plan-only re-link, newer-schema refusal, 300 markers,
+  phone editing (Playwright). Panning with 300 markers measured 16.6 ms per frame (60 fps).
+
+### Deviations from the plan
+
+- **Marker time stays authoritative.** The plan anchors markers to a section with an offset so they move with
+  it. Here the audio never moves, so dragging a section edge must not shift the hits marked in it. Each marker
+  still stores `sectionId` and `offset`, kept current on every edit, so exports and a future arrangement feature
+  can use them.
+- **Undo uses snapshots** of the (immutable) project rather than individual inverse commands. Same behaviour,
+  much less code, and cheap at this document size.
+- **Snapping** (beat / bar / section edge) moves to Phase 3 with the beat grid it depends on.
+- **Library** (from the feature spec, not assigned to a phase) arrived here, because saving projects needs a way
+  to open them.
+
 ## Phase 1 — Player and waveform (2026-12-13)
 
 - **Import** by file picker or drag-and-drop anywhere: MP3, WAV, AIFF, M4A/AAC, FLAC (whatever the browser can decode;

@@ -1,9 +1,23 @@
 import { formatTime } from '../audio/clock';
 import { peakRange, type Peaks } from '../audio/peaks';
+import { KIND_COLORS } from '../model/project';
+import type { Marker, Section } from '../model/types';
 import { tickStep, timeToX, type View } from './view';
 
+const cssCache = new Map<string, string>();
+let cssTheme = '';
 export function css(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const theme = document.documentElement.dataset.theme ?? '';
+  if (theme !== cssTheme) {
+    cssCache.clear();
+    cssTheme = theme;
+  }
+  let v = cssCache.get(name);
+  if (v === undefined) {
+    v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    cssCache.set(name, v);
+  }
+  return v;
 }
 
 /** Size a canvas's backing store to its CSS box at device pixel ratio; returns a context in CSS pixels. */
@@ -21,7 +35,6 @@ export function prepare(canvas: HTMLCanvasElement, w: number, h: number): Canvas
   return ctx;
 }
 
-/** Draw min/max columns for [view.start, view.start + w/pps) into a band of height h at y. */
 export function drawWave(ctx: CanvasRenderingContext2D, peaks: Peaks, view: View, w: number, y: number, h: number, color: string) {
   const dpr = ctx.getTransform().a;
   const cols = Math.ceil(w * dpr);
@@ -60,4 +73,112 @@ export function drawRuler(ctx: CanvasRenderingContext2D, view: View, w: number, 
     if (major) ctx.fillText(formatTime(t, step < 1 ? 1 : 0), x + 4, h / 2 - 2);
   }
   ctx.stroke();
+}
+
+/** Black or white, whichever reads better on `hex`. */
+export function inkOn(hex: string): string {
+  const n = parseInt(hex.replace('#', '').padEnd(6, '0').slice(0, 6), 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? '#111318' : '#ffffff';
+}
+
+export function drawSections(
+  ctx: CanvasRenderingContext2D,
+  sections: Section[],
+  names: Map<string, string>,
+  view: View,
+  w: number,
+  band: { y: number; h: number },
+  tint: { y: number; h: number },
+) {
+  ctx.font = '600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  ctx.textBaseline = 'middle';
+  for (const s of sections) {
+    const x0 = timeToX(view, s.start);
+    const x1 = timeToX(view, s.end);
+    if (x1 < 0 || x0 > w) continue;
+    // Faint tint behind the waveform so the structure reads at a glance.
+    ctx.globalAlpha = 0.1;
+    ctx.fillStyle = s.color;
+    ctx.fillRect(x0, tint.y, x1 - x0, tint.h);
+    ctx.globalAlpha = s.accepted ? 0.92 : 0.35;
+    ctx.fillRect(x0 + 1, band.y + 2, Math.max(1, x1 - x0 - 2), band.h - 4);
+    ctx.globalAlpha = 1;
+    if (!s.accepted) {
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = s.color;
+      ctx.strokeRect(x0 + 1.5, band.y + 2.5, x1 - x0 - 3, band.h - 5);
+      ctx.setLineDash([]);
+    }
+    const label = (names.get(s.id) ?? '') + (s.linkedTo ? ' ⟲' : '');
+    const tx = Math.max(x0, 0) + 6;
+    const room = x1 - tx - 4;
+    const text = fit(ctx, label, room);
+    if (text) {
+      ctx.fillStyle = s.accepted ? inkOn(s.color) : css('--text');
+      ctx.fillText(text, tx, band.y + band.h / 2 + 0.5);
+    }
+  }
+}
+
+export function markerColor(m: Marker): string {
+  return m.color || KIND_COLORS[m.kind];
+}
+
+export function drawMarkers(
+  ctx: CanvasRenderingContext2D,
+  markers: Marker[],
+  view: View,
+  w: number,
+  band: { y: number; h: number },
+  through: { y: number; h: number },
+) {
+  const tEnd = view.start + w / view.pxPerSec;
+  ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < markers.length; i++) {
+    const m = markers[i]!;
+    const end = m.time + (m.duration ?? 0);
+    if (end < view.start || m.time > tEnd) continue;
+    const x = Math.round(timeToX(view, m.time)) + 0.5;
+    const c = markerColor(m);
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = c;
+    ctx.fillRect(x - 0.5, through.y, 1, through.h);
+    ctx.globalAlpha = 1;
+    if (m.duration) {
+      const x1 = timeToX(view, end);
+      ctx.globalAlpha = 0.35;
+      ctx.fillRect(x, band.y + band.h - 9, x1 - x, 6);
+      ctx.globalAlpha = 1;
+    }
+    // Flag: a small pennant, with the label beside it up to the next marker.
+    ctx.beginPath();
+    ctx.moveTo(x - 0.5, band.y + 3);
+    ctx.lineTo(x + 9, band.y + 8);
+    ctx.lineTo(x - 0.5, band.y + 13);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(x - 1, band.y + 3, 2, band.h - 6);
+    if (m.label) {
+      const next = markers[i + 1];
+      const limit = (next ? timeToX(view, next.time) - 4 : w) - (x + 12);
+      const text = fit(ctx, m.label, limit);
+      if (text) {
+        ctx.fillStyle = css('--text');
+        ctx.fillText(text, x + 12, band.y + 8);
+      }
+    }
+  }
+}
+
+/** The label, shortened with an ellipsis to fit `max` px; '' if not even a few letters fit. */
+function fit(ctx: CanvasRenderingContext2D, label: string, max: number): string {
+  if (max < 18) return '';
+  if (ctx.measureText(label).width <= max) return label;
+  let n = label.length;
+  while (n > 1 && ctx.measureText(label.slice(0, n) + '…').width > max) n--;
+  return n > 1 ? label.slice(0, n) + '…' : '';
 }

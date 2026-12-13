@@ -3,6 +3,7 @@ import { refreshStorage, requestPersist, useDevice, type SwState } from './devic
 import { formatBytes } from './platform';
 import { Sheet } from './Sheet';
 import { useTheme } from './theme';
+import { useStore } from './store';
 
 const swText: Record<SwState, string> = {
   unsupported: 'Not supported in this browser',
@@ -13,9 +14,10 @@ const swText: Record<SwState, string> = {
   error: 'Failed to start',
 };
 
-export function DeviceSheet(props: { open: boolean; onClose: () => void }) {
+export function DeviceSheet(props: { open: boolean; onClose: () => void; onCalibrate: () => void }) {
   const d = useDevice();
   const [theme, setTheme] = useTheme();
+  const latency = useStore((x) => x.latencyMs);
   useEffect(() => {
     if (props.open) void refreshStorage();
   }, [props.open]);
@@ -46,6 +48,13 @@ export function DeviceSheet(props: { open: boolean; onClose: () => void }) {
         </dd>
         <dt>Cross-origin isolated</dt>
         <dd data-testid="isolated">{d.isolated ? 'Yes' : 'No'} <span className="muted">(needed for fast in-app stem separation)</span></dd>
+        <dt>Tap timing</dt>
+        <dd>
+          {latency} ms offset{' '}
+          <button className="btn small" onClick={props.onCalibrate}>
+            Calibrate
+          </button>
+        </dd>
         <dt>Theme</dt>
         <dd>
           <div className="seg" role="radiogroup" aria-label="Theme">

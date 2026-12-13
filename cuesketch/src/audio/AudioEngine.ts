@@ -12,6 +12,8 @@ export interface AudioEngine {
   readonly rate: number;
   readonly loop: LoopRange | null;
   decode(data: ArrayBuffer): Promise<AudioBuffer>;
+  /** The shared context (created on first use), for calibration clicks and the like. */
+  context(): AudioContext;
   load(buffer: AudioBuffer): void;
   unload(): void;
   /** Must be called from a user gesture the first time (iOS). */
@@ -61,7 +63,7 @@ export class BufferEngine implements AudioEngine {
     return Math.min(t, this.duration);
   }
 
-  private context(): AudioContext {
+  context(): AudioContext {
     if (!this.ctx) {
       // Play through the ring/silent switch on iOS where the API exists.
       const nav = navigator as IOSNavigator;

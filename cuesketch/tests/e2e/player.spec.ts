@@ -22,12 +22,12 @@ test('plays only after a tap, and pauses', async ({ page }) => {
   await importSong(page);
   await page.waitForTimeout(500);
   expect(await time(page)).toBe(0); // no autoplay
-  await page.getByRole('button', { name: 'Play' }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.waitForTimeout(1000);
   const t = await time(page);
   expect(t).toBeGreaterThan(0.6);
   expect(t).toBeLessThan(2);
-  await page.getByRole('button', { name: 'Pause' }).click();
+  await page.getByRole('button', { name: 'Pause', exact: true }).click();
   const p = await time(page);
   await page.waitForTimeout(300);
   expect(await time(page)).toBe(p);
@@ -71,9 +71,9 @@ test('loops a shift-dragged selection', async ({ page }) => {
   await page.mouse.move(box.x + 61.5 * pps, box.y + 80, { steps: 4 });
   await page.mouse.up();
   await page.keyboard.up('Shift');
-  await page.getByRole('button', { name: 'Loop' }).click();
-  await expect(page.getByRole('button', { name: 'Loop' })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await page.getByRole('button', { name: 'Loop', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Loop', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   for (let i = 0; i < 5; i++) {
     await page.waitForTimeout(500);
     const t = await time(page);
@@ -85,7 +85,7 @@ test('loops a shift-dragged selection', async ({ page }) => {
 test('playback speed slows the clock', async ({ page }) => {
   await importSong(page);
   await page.getByLabel('Playback speed').selectOption('0.5');
-  await page.getByRole('button', { name: 'Play' }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.waitForTimeout(1500);
   const t = await time(page);
   expect(t).toBeGreaterThan(0.5);

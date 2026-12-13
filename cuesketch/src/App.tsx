@@ -1,32 +1,51 @@
 import { useEffect, useRef, useState } from 'react';
+import { engine } from './audio/AudioEngine';
 import { formatTime } from './audio/clock';
+import { BackupSheet } from './BackupSheet';
+import { CalibrateSheet } from './CalibrateSheet';
 import { applyUpdate, useDevice } from './device';
 import { DeviceSheet } from './DeviceSheet';
+import { Inspector } from './Inspector';
 import { InstallSheet } from './InstallSheet';
+import { Library } from './Library';
 import { Readout } from './Readout';
-import { AUDIO_ACCEPT, useStore } from './store';
+import { AUDIO_ACCEPT, needsBackup, useStore } from './store';
 import { Timeline } from './timeline/Timeline';
 import { Toolbar } from './Toolbar';
 
-const STAGE_TEXT = { reading: 'Reading', decoding: 'Decoding audio', waveform: 'Drawing waveform', saving: 'Saving' } as const;
+const STAGE_TEXT = { reading: 'Opening', decoding: 'Decoding audio', waveform: 'Drawing waveform', saving: 'Saving' } as const;
+type SheetName = 'install' | 'device' | 'library' | 'backup' | 'calibrate' | null;
 
 export function App() {
   const d = useDevice();
+  const project = useStore((s) => s.project);
   const song = useStore((s) => s.song);
+  const audioMissing = useStore((s) => s.audioMissing);
   const loading = useStore((s) => s.loading);
   const error = useStore((s) => s.error);
+  const notice = useStore((s) => s.notice);
   const playing = useStore((s) => s.playing);
-  const [sheet, setSheet] = useState<'install' | 'device' | null>(null);
+  const lastBackupAt = useStore((s) => s.lastBackupAt);
+  const libraryCount = useStore((s) => s.library.length);
+  const [sheet, setSheet] = useState<SheetName>(null);
+  const [backupId, setBackupId] = useState<string | undefined>();
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const relinkRef = useRef<HTMLInputElement>(null);
   const close = () => setSheet(null);
   const openPicker = () => fileRef.current?.click();
+  const openBackup = (id?: string) => {
+    setBackupId(id);
+    setSheet('backup');
+  };
+  const st = useStore.getState();
 
   useEffect(() => {
-    void useStore.getState().restoreLast();
-  }, []);
+    void st.restoreLast();
+    void st.refreshLibrary();
+  }, [st]);
 
-  // Drag and drop anywhere in the window.
+  // Drag and drop anywhere: audio starts a project, a .cuesketch/.json imports one.
   useEffect(() => {
     let depth = 0;
     const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes('Files');
@@ -45,8 +64,11 @@ export function App() {
       e.preventDefault();
       depth = 0;
       setDragging(false);
-      const f = [...(e.dataTransfer?.files ?? [])].find((x) => x.type.startsWith('audio/') || /\.(mp3|wav|aiff?|m4a|aac|flac|ogg|opus|mp4)$/i.test(x.name));
-      if (f) void useStore.getState().importFile(f);
+      const files = [...(e.dataTransfer?.files ?? [])];
+      const proj = files.find((x) => /\.(cuesketch|json|zip)$/i.test(x.name));
+      if (proj) return void useStore.getState().importProject(proj);
+      const f = files.find((x) => x.type.startsWith('audio/') || /\.(mp3|wav|aiff?|m4a|aac|flac|ogg|opus|mp4)$/i.test(x.name));
+      if (f) void useStore.getState().importAudio(f);
     };
     addEventListener('dragenter', enter);
     addEventListener('dragleave', leave);
@@ -60,18 +82,33 @@ export function App() {
     };
   }, []);
 
-  // Keyboard shortcuts (desktop).
+  // Keyboard shortcuts.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t.closest('input, select, textarea, [contenteditable], dialog')) return;
       const s = useStore.getState();
-      if (!s.song) return;
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!s.project) return;
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) s.redo();
+        else s.undo();
+        return;
+      }
+      if (mod && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        s.redo();
+        return;
+      }
+      if (mod || e.altKey || !s.song) return;
       const keys: Record<string, () => void> = {
         ' ': () => void s.togglePlay(),
         l: s.toggleLoop,
-        L: s.toggleLoop,
+        m: () => s.mark(engine.time - stampLag(e)),
+        s: s.splitAtPlayhead,
+        '[': () => s.jumpMarker(-1),
+        ']': () => s.jumpMarker(1),
         ArrowLeft: () => s.skip(e.shiftKey ? -1 : -5),
         ArrowRight: () => s.skip(e.shiftKey ? 1 : 5),
         Home: () => s.seek(0),
@@ -79,10 +116,15 @@ export function App() {
         '+': () => s.zoom(1.6),
         '-': () => s.zoom(1 / 1.6),
         '0': s.fit,
-        Escape: () => s.setSelection(null),
+        Delete: s.deleteSelected,
+        Backspace: s.deleteSelected,
+        Escape: () => {
+          if (s.selected) s.select(null);
+          else s.setSelection(null);
+        },
       };
-      const fn = keys[e.key];
-      if (fn) {
+      const fn = keys[e.key.length === 1 ? e.key.toLowerCase() : e.key] ?? keys[e.key];
+      if (fn && !e.repeat) {
         e.preventDefault();
         fn();
       }
@@ -91,18 +133,19 @@ export function App() {
     return () => removeEventListener('keydown', onKey);
   }, []);
 
-  const s = useStore.getState();
+  const nudge = needsBackup(project, lastBackupAt);
 
   return (
     <div className="app">
       <header className="topbar">
-        <div className="brand">
+        <button className="brand" onClick={() => setSheet('library')} aria-label="Projects">
           <img src="/icon.svg" alt="" width={28} height={28} />
           <span>CueSketch</span>
-        </div>
+          {nudge && <span className="dot warn" title="Not backed up" />}
+        </button>
         <div className="song">
-          <span className="song-title" title={song?.asset.name}>
-            {song ? song.asset.name.replace(/\.[^.]+$/, '') : 'No song loaded'}
+          <span className="song-title" title={project?.title}>
+            {project ? project.title : 'No song loaded'}
           </span>
         </div>
         <Readout />
@@ -118,38 +161,51 @@ export function App() {
         </nav>
       </header>
 
-      <main className="workspace">
-        {song ? (
+      <main className={`workspace ${project ? 'has-project' : ''}`}>
+        {project && song && (
           <>
-            <Timeline />
-            <Toolbar onOpen={openPicker} />
-            <div className="lanes" aria-hidden>
-              {['Sections', 'Markers', 'Intensity / energy'].map((l) => (
-                <div key={l} className="lane">
-                  <span>{l}</span>
-                  <span className="muted small">Phase 2+</span>
-                </div>
-              ))}
-            </div>
-            <p className="muted small meta">
-              {formatTime(song.asset.durationSec, 0)} · {(song.asset.sampleRate / 1000).toFixed(1)} kHz ·{' '}
-              <span data-testid="peaks-from">waveform {song.peaksFrom === 'cache' ? 'from cache' : 'computed'}</span>
-            </p>
-          </>
-        ) : (
-          !loading && (
-            <section className="empty">
-              <h1>One song in, one lighting idea map out.</h1>
-              <p>
-                Import a song, then scrub, loop and slow it down to find the moments. Sections, markers and palettes
-                come next. Everything stays on this device.
+            <div className="main-col">
+              <Timeline />
+              <Toolbar />
+              <p className="muted small meta">
+                {formatTime(song.asset.durationSec, 0)} · {(song.asset.sampleRate / 1000).toFixed(1)} kHz ·{' '}
+                <span data-testid="peaks-from">waveform {song.peaksFrom === 'cache' ? 'from cache' : 'computed'}</span>
               </p>
-              <button className="btn primary big" onClick={openPicker}>
-                Import a song
-              </button>
-              <p className="muted small">MP3, WAV, AIFF, M4A/AAC or FLAC · or drop a file anywhere</p>
-            </section>
-          )
+            </div>
+            <Inspector onBackup={() => openBackup()} />
+          </>
+        )}
+        {project && audioMissing && !loading && (
+          <section className="empty">
+            <h1>{project.title}</h1>
+            <p>
+              This project's audio isn't on this device yet. Choose the same file (“{project.audio.mix?.name}”); CueSketch
+              checks its fingerprint so the markers line up.
+            </p>
+            <button className="btn primary big" onClick={() => relinkRef.current?.click()}>
+              Re-link audio…
+            </button>
+          </section>
+        )}
+        {!project && !loading && (
+          <section className="empty">
+            <h1>One song in, one lighting idea map out.</h1>
+            <p>
+              Import a song, split it into sections, tap markers on the hits, and give each part a look. Everything stays
+              on this device.
+            </p>
+            <button className="btn primary big" onClick={openPicker}>
+              Import a song
+            </button>
+            {libraryCount > 0 && (
+              <p>
+                <button className="btn" onClick={() => setSheet('library')}>
+                  Open a project ({libraryCount})
+                </button>
+              </p>
+            )}
+            <p className="muted small">MP3, WAV, AIFF, M4A/AAC or FLAC · or drop a file anywhere</p>
+          </section>
         )}
         {loading && (
           <div className="loading" role="status" aria-live="polite">
@@ -163,24 +219,39 @@ export function App() {
       </main>
 
       <footer className="transport" aria-label="Transport">
-        <button className="btn round" disabled={!song} onClick={() => s.seek(0)} aria-label="Back to start">
+        <button className="btn round" disabled={!song} onClick={() => st.jumpMarker(-1)} aria-label="Previous marker" title="Previous marker ([)">
           ⏮
-        </button>
-        <button className="btn round" disabled={!song} onClick={() => s.skip(-5)} aria-label="Back 5 seconds">
-          −5
         </button>
         <button
           className="btn round play"
           disabled={!song}
-          onClick={() => void s.togglePlay()}
+          onClick={() => void st.togglePlay()}
           aria-label={playing ? 'Pause' : 'Play'}
         >
           {playing ? '❚❚' : '▶'}
         </button>
-        <button className="btn round" disabled={!song} onClick={() => s.skip(5)} aria-label="Forward 5 seconds">
-          +5
+        <button className="btn round" disabled={!song} onClick={() => st.jumpMarker(1)} aria-label="Next marker" title="Next marker (])">
+          ⏭
         </button>
-        <button className="btn mark" disabled title="Markers arrive in Phase 2" aria-label="Add marker">
+        <button className="btn split" disabled={!song} onClick={st.splitAtPlayhead} aria-label="Split section at playhead" title="Split (S)">
+          Split
+        </button>
+        <button
+          className="btn mark"
+          disabled={!song}
+          // pointerdown, not click: a click fires on release, ~100 ms after the tap.
+          onPointerDown={(e) => {
+            if (e.button === 0) st.mark(engine.time - stampLag(e));
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              st.mark();
+            }
+          }}
+          aria-label="Add marker"
+          title="Mark (M)"
+        >
           Mark
         </button>
       </footer>
@@ -194,20 +265,40 @@ export function App() {
         onChange={(e) => {
           const f = e.target.files?.[0];
           e.target.value = '';
-          if (f) void useStore.getState().importFile(f);
+          if (f) void st.importAudio(f);
+        }}
+      />
+      <input
+        ref={relinkRef}
+        type="file"
+        accept={AUDIO_ACCEPT}
+        hidden
+        data-testid="relink-input"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) void st.relinkAudio(f);
         }}
       />
 
       {dragging && (
         <div className="dropzone" aria-hidden>
-          Drop audio to import
+          Drop a song or a backup
         </div>
       )}
 
       {error && (
         <div className="toast error" role="alert">
           {error}
-          <button className="btn small" onClick={s.dismissError}>
+          <button className="btn small" onClick={st.dismissError}>
+            OK
+          </button>
+        </div>
+      )}
+      {notice && !error && (
+        <div className="toast" role="status">
+          {notice}
+          <button className="btn small" onClick={st.dismissNotice}>
             OK
           </button>
         </div>
@@ -222,7 +313,17 @@ export function App() {
       )}
 
       <InstallSheet open={sheet === 'install'} onClose={close} />
-      <DeviceSheet open={sheet === 'device'} onClose={close} />
+      <DeviceSheet open={sheet === 'device'} onClose={close} onCalibrate={() => setSheet('calibrate')} />
+      <Library open={sheet === 'library'} onClose={close} onBackup={(id) => openBackup(id)} />
+      <BackupSheet open={sheet === 'backup'} projectId={backupId} onClose={close} />
+      <CalibrateSheet open={sheet === 'calibrate'} onClose={close} />
     </div>
   );
+}
+
+/** Seconds of song time between the physical input and now, so taps land where they happened. */
+function stampLag(e: { timeStamp: number }): number {
+  if (!engine.playing) return 0;
+  const lag = (performance.now() - e.timeStamp) / 1000;
+  return lag > 0 && lag < 0.5 ? lag * engine.rate : 0;
 }

@@ -68,3 +68,13 @@ export async function readFile(path: string[]): Promise<File | null> {
 
 export const audioPath = (a: Pick<AssetRef, 'sha256' | 'name'>) => ['audio', `${a.sha256}.${extOf(a.name)}`];
 export const peaksPath = (sha: string) => ['peaks', `${sha}.bin`];
+
+export async function removeFile(path: string[]): Promise<void> {
+  try {
+    let dir = await navigator.storage.getDirectory();
+    for (const part of path.slice(0, -1)) dir = await dir.getDirectoryHandle(part);
+    await dir.removeEntry(path[path.length - 1]!);
+  } catch {
+    /* already gone */
+  }
+}

@@ -2,20 +2,37 @@ import { create } from 'zustand';
 import { engine } from './audio/AudioEngine';
 import type { LoopRange } from './audio/clock';
 import { computePeaks, decodePeaks, encodePeaks, type Peaks } from './audio/peaks';
+import { addMarker, deleteMarker, deleteSection, nextMarker, prevMarker, splitAt } from './model/ops';
+import { migrate, newProject, uid } from './model/project';
+import type { MarkerKind, Project } from './model/types';
 import { audioPath, extOf, peaksPath, readFile, sha256, writeFile, type AssetRef } from './storage/assets';
+import { exportBundle, exportPlan, importProjectFile } from './storage/bundle';
+import { deleteProject, getMeta, getProject, listProjects, markBackedUp, saveProject, setMeta, type ProjectRow } from './storage/db';
 import { clampView, fitView, follow as followView, zoomAt, type View } from './timeline/view';
-
-const LAST_KEY = 'cuesketch.lastSong'; // Phase 1 stand-in until projects arrive in Phase 2
 
 export type Song = { asset: AssetRef; peaks: Peaks; peaksFrom: 'cache' | 'computed' };
 export type LoadStage = 'reading' | 'decoding' | 'waveform' | 'saving';
+export type Selected = { kind: 'section' | 'marker'; id: string } | null;
+
+const HISTORY_LIMIT = 300;
+const LATENCY_KEY = 'cuesketch.tapLatencyMs';
+const OLD_LAST_SONG = 'cuesketch.lastSong'; // Phase 1
 
 type State = {
+  project: Project | null;
   song: Song | null;
+  /** project is open but its audio isn't on this device (plan-only import) */
+  audioMissing: boolean;
   loading: { name: string; stage: LoadStage } | null;
   error: string | null;
+  notice: string | null;
+  past: Project[];
+  future: Project[];
+  selected: Selected;
+  lastBackupAt: string | null;
+  library: ProjectRow[];
+  latencyMs: number;
   playing: boolean;
-  /** A/B selection; looping only when loopOn */
   selection: LoopRange | null;
   loopOn: boolean;
   rate: number;
@@ -25,9 +42,30 @@ type State = {
 };
 
 type Actions = {
-  importFile(file: File): Promise<void>;
+  importAudio(file: File): Promise<void>;
+  relinkAudio(file: File): Promise<void>;
+  openProject(id: string): Promise<void>;
   restoreLast(): Promise<void>;
-  closeSong(): void;
+  refreshLibrary(): Promise<void>;
+  duplicateProject(id: string): Promise<void>;
+  removeProject(id: string): Promise<void>;
+  importProject(file: File): Promise<void>;
+  buildBackup(kind: 'bundle' | 'plan', id?: string): Promise<File>;
+  backupSaved(id?: string): Promise<void>;
+
+  edit(fn: (p: Project) => Project, coalesce?: string): void;
+  endGesture(): void;
+  undo(): void;
+  redo(): void;
+  select(sel: Selected): void;
+  splitAtPlayhead(): void;
+  /** Drop a marker now. `at` is the engine time captured at the tap; latency compensation is applied here. */
+  mark(at?: number, kind?: MarkerKind): void;
+  jumpMarker(dir: 1 | -1): void;
+  loopRange(start: number, end: number): void;
+  deleteSelected(): void;
+  setLatency(ms: number): void;
+
   togglePlay(): Promise<void>;
   seek(t: number): void;
   skip(dt: number): void;
@@ -40,9 +78,9 @@ type Actions = {
   zoom(factor: number, focalX?: number): void;
   fit(): void;
   setFollowing(on: boolean): void;
-  /** called every animation frame while playing */
   tick(t: number): void;
   dismissError(): void;
+  dismissNotice(): void;
 };
 
 export const AUDIO_ACCEPT = 'audio/*,.mp3,.wav,.wave,.aif,.aiff,.m4a,.aac,.mp4,.flac,.ogg,.opus';
@@ -53,6 +91,7 @@ const MIME: Record<string, string> = {
 };
 
 const nextFrame = () => new Promise((r) => setTimeout(r, 0));
+const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export const useStore = create<State & Actions>()((set, get) => {
   engine.on((e) => {
@@ -60,74 +99,124 @@ export const useStore = create<State & Actions>()((set, get) => {
     if (e === 'play') set({ following: true });
   });
 
-  async function open(file: File, opts: { save: boolean }) {
+  // ── Autosave ──────────────────────────────────────────────────────────
+  let saveTimer = 0;
+  let coalesceKey: string | null = null;
+  async function flush() {
+    clearTimeout(saveTimer);
+    saveTimer = 0;
+    const p = get().project;
+    if (p) await saveProject(p).catch((e) => set({ error: `Couldn't save: ${msg(e)}` }));
+  }
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = window.setTimeout(() => void flush(), 400);
+  }
+  addEventListener('pagehide', () => void flush());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') void flush();
+  });
+
+  // ── Audio loading ─────────────────────────────────────────────────────
+  /** Decode a file, compute or load cached peaks, optionally save the file into OPFS. */
+  async function loadAudio(file: File, save: boolean, expectSha?: string): Promise<{ asset: AssetRef; buffer: AudioBuffer; song: Song }> {
     const name = file.name;
-    engine.pause();
     set({ loading: { name, stage: 'reading' }, error: null });
-    try {
-      const bytes = await file.arrayBuffer();
-      const hash = await sha256(bytes);
-      const ext = extOf(name);
-      const save = opts.save
-        ? writeFile(audioPath({ sha256: hash, name }), file).catch((e) => console.warn('Could not save audio', e))
-        : Promise.resolve();
-
-      set({ loading: { name, stage: 'decoding' } });
-      let buffer: AudioBuffer;
-      try {
-        buffer = await engine.decode(bytes); // detaches `bytes`
-      } catch {
-        throw new Error(
-          `This browser couldn't decode “${name}”. Try WAV, MP3 or M4A/AAC` +
-            (ext === 'flac' || ext === 'ogg' || ext === 'opus' ? '; older Safari versions can’t read this format.' : '.'),
-        );
-      }
-
-      set({ loading: { name, stage: 'waveform' } });
-      await nextFrame();
-      let peaks = decodePeaks((await (await readFile(peaksPath(hash)))?.arrayBuffer()) ?? new ArrayBuffer(0));
-      let peaksFrom: Song['peaksFrom'] = 'cache';
-      if (!peaks || peaks.sampleRate !== buffer.sampleRate) {
-        const chans = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
-        peaks = computePeaks(chans, buffer.sampleRate);
-        peaksFrom = 'computed';
-        void writeFile(peaksPath(hash), encodePeaks(peaks), true).catch((e) => console.warn('Could not cache peaks', e));
-      }
-
-      set({ loading: { name, stage: 'saving' } });
-      await save;
-      const asset: AssetRef = {
-        sha256: hash,
-        name,
-        mime: file.type || MIME[ext] || 'application/octet-stream',
-        durationSec: buffer.duration,
-        sampleRate: buffer.sampleRate,
-        bytes: file.size,
-      };
-      engine.load(buffer);
-      engine.setRate(get().rate);
-      localStorage.setItem(LAST_KEY, JSON.stringify(asset));
-      const w = get().viewWidth;
-      set({
-        song: { asset, peaks, peaksFrom },
-        loading: null,
-        selection: null,
-        loopOn: false,
-        playing: false,
-        following: true,
-        view: fitView(w, buffer.duration),
-      });
-    } catch (e) {
-      set({ loading: null, error: e instanceof Error ? e.message : String(e) });
+    const bytes = await file.arrayBuffer();
+    const hash = await sha256(bytes);
+    if (expectSha && hash !== expectSha) {
+      const ok = confirm(
+        `“${name}” is not the exact file this project was made with (it may be a different version or encoding). ` +
+          'Markers could be out of place. Use it anyway?',
+      );
+      if (!ok) throw new Error('Re-link cancelled.');
     }
+    const ext = extOf(name);
+    const saving = save
+      ? writeFile(audioPath({ sha256: hash, name }), file).catch((e) => console.warn('Could not save audio', e))
+      : Promise.resolve();
+    set({ loading: { name, stage: 'decoding' } });
+    let buffer: AudioBuffer;
+    try {
+      buffer = await engine.decode(bytes);
+    } catch {
+      throw new Error(
+        `This browser couldn't decode “${name}”. Try WAV, MP3 or M4A/AAC` +
+          (ext === 'flac' || ext === 'ogg' || ext === 'opus' ? '; older Safari versions can’t read this format.' : '.'),
+      );
+    }
+    set({ loading: { name, stage: 'waveform' } });
+    await nextFrame();
+    let peaks = decodePeaks((await (await readFile(peaksPath(hash)))?.arrayBuffer()) ?? new ArrayBuffer(0));
+    let peaksFrom: Song['peaksFrom'] = 'cache';
+    if (!peaks || peaks.sampleRate !== buffer.sampleRate) {
+      const chans = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
+      peaks = computePeaks(chans, buffer.sampleRate);
+      peaksFrom = 'computed';
+      void writeFile(peaksPath(hash), encodePeaks(peaks), true).catch((e) => console.warn('Could not cache peaks', e));
+    }
+    set({ loading: { name, stage: 'saving' } });
+    await saving;
+    const asset: AssetRef = {
+      sha256: hash,
+      name,
+      mime: file.type || MIME[ext] || 'application/octet-stream',
+      durationSec: buffer.duration,
+      sampleRate: buffer.sampleRate,
+      bytes: file.size,
+    };
+    return { asset, buffer, song: { asset, peaks, peaksFrom } };
   }
 
-  const duration = () => get().song?.asset.durationSec ?? 0;
+  function attach(project: Project, buffer: AudioBuffer | null, song: Song | null, lastBackupAt: string | null) {
+    engine.pause();
+    if (buffer) engine.load(buffer);
+    else engine.unload();
+    engine.setRate(get().rate);
+    const d = buffer?.duration ?? project.audio.mix?.durationSec ?? 0;
+    set({
+      project,
+      song,
+      audioMissing: !buffer,
+      loading: null,
+      past: [],
+      future: [],
+      selected: null,
+      selection: null,
+      loopOn: false,
+      playing: false,
+      following: true,
+      lastBackupAt,
+      view: fitView(get().viewWidth, d),
+    });
+    coalesceKey = null;
+    void setMeta('lastProjectId', project.id);
+  }
+
+  async function openAudioFor(p: Project): Promise<{ buffer: AudioBuffer | null; song: Song | null }> {
+    const mix = p.audio.mix;
+    if (!mix) return { buffer: null, song: null };
+    const f = await readFile(audioPath(mix));
+    if (!f) return { buffer: null, song: null };
+    const r = await loadAudio(new File([f], mix.name, { type: mix.mime }), false);
+    return { buffer: r.buffer, song: { ...r.song, asset: mix } };
+  }
+
+  const duration = () => get().song?.asset.durationSec ?? get().project?.audio.mix?.durationSec ?? 0;
 
   return {
+    project: null,
     song: null,
+    audioMissing: false,
     loading: null,
     error: null,
+    notice: null,
+    past: [],
+    future: [],
+    selected: null,
+    lastBackupAt: null,
+    library: [],
+    latencyMs: Number(localStorage.getItem(LATENCY_KEY) ?? 0) || 0,
     playing: false,
     selection: null,
     loopOn: false,
@@ -136,27 +225,226 @@ export const useStore = create<State & Actions>()((set, get) => {
     viewWidth: 800,
     following: true,
 
-    importFile: (file) => open(file, { save: true }),
-
-    async restoreLast() {
-      const raw = localStorage.getItem(LAST_KEY);
-      if (!raw || get().song || get().loading) return;
+    // ── Projects ──────────────────────────────────────────────────────
+    async importAudio(file) {
+      await flush();
       try {
-        const asset = JSON.parse(raw) as AssetRef;
-        const f = await readFile(audioPath(asset));
-        if (!f) return localStorage.removeItem(LAST_KEY);
-        await open(new File([f], asset.name, { type: asset.mime }), { save: false });
-      } catch {
-        localStorage.removeItem(LAST_KEY);
+        const { asset, buffer, song } = await loadAudio(file, true);
+        const p = newProject(asset);
+        await saveProject(p);
+        attach(p, buffer, song, null);
+        void get().refreshLibrary();
+      } catch (e) {
+        set({ loading: null, error: msg(e) });
       }
     },
 
-    closeSong() {
-      engine.unload();
-      localStorage.removeItem(LAST_KEY);
-      set({ song: null, selection: null, loopOn: false, playing: false });
+    async relinkAudio(file) {
+      const p = get().project;
+      if (!p) return;
+      try {
+        const { asset, buffer, song } = await loadAudio(file, true, p.audio.mix?.sha256);
+        const next = { ...p, audio: { ...p.audio, mix: asset }, updatedAt: new Date().toISOString() };
+        await saveProject(next);
+        attach(next, buffer, song, get().lastBackupAt);
+      } catch (e) {
+        set({ loading: null, error: msg(e) });
+      }
     },
 
+    async openProject(id) {
+      if (get().project?.id === id && !get().loading) return;
+      await flush();
+      try {
+        const row = await getProject(id);
+        if (!row) throw new Error('That project no longer exists.');
+        const p = migrate(row.doc);
+        set({ loading: { name: p.title, stage: 'reading' } });
+        const { buffer, song } = await openAudioFor(p);
+        attach(p, buffer, song, row.lastBackupAt ?? null);
+      } catch (e) {
+        set({ loading: null, error: msg(e) });
+      }
+    },
+
+    async restoreLast() {
+      if (get().project || get().loading) return;
+      const id = await getMeta<string>('lastProjectId');
+      if (id && (await getProject(id))) return get().openProject(id);
+      // Carry over the song from Phase 1, which had no projects.
+      const old = localStorage.getItem(OLD_LAST_SONG);
+      if (old) {
+        localStorage.removeItem(OLD_LAST_SONG);
+        try {
+          const asset = JSON.parse(old) as AssetRef;
+          if (await readFile(audioPath(asset))) {
+            const p = newProject(asset);
+            await saveProject(p);
+            return get().openProject(p.id);
+          }
+        } catch {
+          /* ignore */
+        }
+      }
+    },
+
+    async refreshLibrary() {
+      set({ library: await listProjects() });
+    },
+
+    async duplicateProject(id) {
+      await flush();
+      const row = await getProject(id);
+      if (!row) return;
+      const now = new Date().toISOString();
+      const copy: Project = { ...structuredClone(row.doc), id: uid(), title: `${row.doc.title} (copy)`, createdAt: now, updatedAt: now };
+      await saveProject(copy);
+      await get().refreshLibrary();
+      set({ notice: `Duplicated as “${copy.title}”.` });
+    },
+
+    async removeProject(id) {
+      if (get().project?.id === id) {
+        clearTimeout(saveTimer);
+        engine.unload();
+        set({ project: null, song: null, audioMissing: false, past: [], future: [], selected: null, selection: null, loopOn: false });
+      }
+      await deleteProject(id);
+      await get().refreshLibrary();
+    },
+
+    async importProject(file) {
+      await flush();
+      set({ loading: { name: file.name, stage: 'reading' }, error: null });
+      try {
+        const { project, hadAudio } = await importProjectFile(file);
+        let p = project;
+        const existing = await getProject(p.id);
+        if (existing) {
+          const replace = confirm(
+            `“${existing.title}” is already on this device. Replace it with the imported version?\n\n` +
+              'OK replaces it. Cancel keeps both, importing this as a copy.',
+          );
+          if (!replace) p = { ...p, id: uid(), title: `${p.title} (imported)` };
+        }
+        await saveProject(p);
+        await get().refreshLibrary();
+        set({ loading: null });
+        await get().openProject(p.id);
+        if (!hadAudio && !get().song) set({ notice: 'Plan imported. Re-link the audio file to hear it.' });
+      } catch (e) {
+        set({ loading: null, error: msg(e) });
+      }
+    },
+
+    async buildBackup(kind, id) {
+      await flush();
+      const p = id && id !== get().project?.id ? (await getProject(id))?.doc : get().project;
+      if (!p) throw new Error('No project to export.');
+      return kind === 'bundle' ? exportBundle(p) : exportPlan(p);
+    },
+
+    async backupSaved(id) {
+      const pid = id ?? get().project?.id;
+      if (!pid) return;
+      const at = new Date().toISOString();
+      await markBackedUp(pid, at);
+      if (pid === get().project?.id) set({ lastBackupAt: at });
+      void get().refreshLibrary();
+    },
+
+    // ── Editing ───────────────────────────────────────────────────────
+    edit(fn, coalesce) {
+      const prev = get().project;
+      if (!prev) return;
+      const next = fn(prev);
+      if (next === prev) return;
+      const merge = coalesce !== undefined && coalesce === coalesceKey;
+      coalesceKey = coalesce ?? null;
+      set({
+        project: { ...next, updatedAt: new Date().toISOString() },
+        past: merge ? get().past : [...get().past, prev].slice(-HISTORY_LIMIT),
+        future: [],
+      });
+      scheduleSave();
+    },
+
+    endGesture() {
+      coalesceKey = null;
+    },
+
+    undo() {
+      const { past, project, future } = get();
+      const prev = past.at(-1);
+      if (!prev || !project) return;
+      coalesceKey = null;
+      set({ project: prev, past: past.slice(0, -1), future: [project, ...future], selected: keepSel(prev, get().selected) });
+      scheduleSave();
+    },
+
+    redo() {
+      const { past, project, future } = get();
+      const next = future[0];
+      if (!next || !project) return;
+      coalesceKey = null;
+      set({ project: next, past: [...past, project], future: future.slice(1), selected: keepSel(next, get().selected) });
+      scheduleSave();
+    },
+
+    select(sel) {
+      set({ selected: sel });
+    },
+
+    splitAtPlayhead() {
+      const p = get().project;
+      if (!p) return;
+      const { project, id } = splitAt(p, engine.time, duration());
+      if (!id) return;
+      get().edit(() => project);
+      set({ selected: { kind: 'section', id } });
+    },
+
+    mark(at, kind = 'hit') {
+      const p = get().project;
+      if (!p) return;
+      let t = at ?? engine.time;
+      // Compensate for how late the tap lands after the sound, in song time.
+      if (engine.playing) t -= (get().latencyMs / 1000) * engine.rate;
+      const r = addMarker(p, t, kind, duration());
+      get().edit(() => r.project);
+      // While playing, don't steal focus from tapping; when paused, select it for editing.
+      if (!engine.playing) set({ selected: { kind: 'marker', id: r.id } });
+    },
+
+    jumpMarker(dir) {
+      const p = get().project;
+      if (!p) return;
+      const m = dir > 0 ? nextMarker(p.markers, engine.time) : prevMarker(p.markers, engine.time);
+      if (m) {
+        get().seek(m.time);
+        set({ selected: { kind: 'marker', id: m.id } });
+      }
+    },
+
+    loopRange(start, end) {
+      set({ selection: { start, end }, loopOn: true });
+      engine.setLoop({ start, end });
+      get().seek(start);
+    },
+
+    deleteSelected() {
+      const sel = get().selected;
+      if (!sel) return;
+      get().edit((p) => (sel.kind === 'marker' ? deleteMarker(p, sel.id) : deleteSection(p, sel.id)));
+      set({ selected: null });
+    },
+
+    setLatency(ms) {
+      localStorage.setItem(LATENCY_KEY, String(Math.round(ms)));
+      set({ latencyMs: Math.round(ms) });
+    },
+
+    // ── Transport & view ─────────────────────────────────────────────
     async togglePlay() {
       if (engine.playing) engine.pause();
       else await engine.play();
@@ -200,9 +488,9 @@ export const useStore = create<State & Actions>()((set, get) => {
     },
 
     setViewWidth(w) {
-      const { view, song } = get();
+      const { view, viewWidth } = get();
       const d = duration();
-      const wasFit = song && Math.abs(view.pxPerSec - get().viewWidth / d) < 1e-6;
+      const wasFit = d > 0 && Math.abs(view.pxPerSec - viewWidth / d) < 1e-6;
       set({ viewWidth: w, view: wasFit ? fitView(w, d) : clampView(view, w, d) });
     },
 
@@ -212,7 +500,6 @@ export const useStore = create<State & Actions>()((set, get) => {
 
     zoom(factor, focalX) {
       const { view, viewWidth } = get();
-      // Zoom around the playhead when it's on screen, otherwise the centre.
       const px = (engine.time - view.start) * view.pxPerSec;
       const fx = focalX ?? (px >= 0 && px <= viewWidth ? px : viewWidth / 2);
       set({ view: zoomAt(view, factor, fx, viewWidth, duration()) });
@@ -234,5 +521,22 @@ export const useStore = create<State & Actions>()((set, get) => {
     },
 
     dismissError: () => set({ error: null }),
+    dismissNotice: () => set({ notice: null }),
   };
 });
+
+function keepSel(p: Project, sel: Selected): Selected {
+  if (!sel) return null;
+  const list = sel.kind === 'section' ? p.sections : p.markers;
+  return list.some((x) => x.id === sel.id) ? sel : null;
+}
+
+/** Whether the "back up" nudge should show: edited since the last backup, and that was over a day ago (or never). */
+export function needsBackup(p: Project | null, lastBackupAt: string | null): boolean {
+  if (!p || (p.sections.length === 0 && p.markers.length === 0)) return false;
+  if (!lastBackupAt) return true;
+  return p.updatedAt > lastBackupAt && Date.now() - Date.parse(lastBackupAt) > 24 * 3600 * 1000;
+}
+
+// Read-only handle for the Playwright tests and on-device debugging.
+(globalThis as { __store?: typeof useStore }).__store = useStore;
