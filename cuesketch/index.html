@@ -16,7 +16,30 @@
     <title>CueSketch</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="too-old" hidden style="max-width:520px;margin:12vh auto;padding:24px;font:16px/1.5 system-ui,sans-serif">
+        <h1 style="font-size:22px;margin:0 0 12px">This browser is too old for CueSketch</h1>
+        <p>CueSketch needs a current browser: Safari 16.4 or newer (iOS 16.4+), or a recent Chrome, Edge or Firefox.
+          Update your browser or device and open this page again.</p>
+      </div>
+    </div>
+    <script>
+      // Runs before the app. Old browsers can't load the app's code at all, so explain instead of a blank page.
+      (function () {
+        function show() {
+          var el = document.getElementById('too-old');
+          if (el && !window.__cuesketchBooted) el.hidden = false;
+        }
+        var ok = false;
+        try {
+          ok = typeof structuredClone === 'function' && typeof [].at === 'function' && typeof Object.hasOwn === 'function' &&
+            !!(navigator.storage && navigator.storage.getDirectory) && typeof AudioContext === 'function' &&
+            typeof OffscreenCanvas === 'function' && typeof Array.prototype.findLast === 'function';
+        } catch (e) {}
+        if (!ok) show();
+        else setTimeout(show, 15000); // the app never started (e.g. a syntax error in an engine we didn't test)
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

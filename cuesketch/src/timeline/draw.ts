@@ -1,7 +1,7 @@
 import { formatTime } from '../audio/clock';
 import { peakRange, type Peaks } from '../audio/peaks';
 import { KIND_COLORS } from '../model/project';
-import type { Marker, Section } from '../model/types';
+import type { Marker, MarkerLayer, Section } from '../model/types';
 import { tickStep, timeToX, type View } from './view';
 
 const cssCache = new Map<string, string>();
@@ -123,8 +123,24 @@ export function drawSections(
   }
 }
 
-export function markerColor(m: Marker): string {
-  return m.color || KIND_COLORS[m.kind];
+/** A marker's own colour, else its layer's, else its kind's. */
+export function markerColor(m: Marker, layers?: Map<string, MarkerLayer>): string {
+  return m.color || (m.layerId && layers?.get(m.layerId)?.color) || KIND_COLORS[m.kind];
+}
+
+/** A layer's name at the left of its row, on a small backing so it reads over flags. */
+export function drawRowLabel(ctx: CanvasRenderingContext2D, name: string, color: string, band: { y: number; h: number }) {
+  ctx.font = '600 10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  ctx.textBaseline = 'middle';
+  const w = Math.min(110, ctx.measureText(name).width + 14);
+  ctx.globalAlpha = 0.85;
+  ctx.fillStyle = css('--panel');
+  ctx.fillRect(0, band.y + band.h - 13, w, 12);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = color;
+  ctx.fillRect(2, band.y + band.h - 10, 6, 6);
+  ctx.fillStyle = css('--muted');
+  ctx.fillText(fit(ctx, name, 96) || name.slice(0, 1), 11, band.y + band.h - 7);
 }
 
 export function drawMarkers(
@@ -134,6 +150,7 @@ export function drawMarkers(
   w: number,
   band: { y: number; h: number },
   through: { y: number; h: number },
+  layers?: Map<string, MarkerLayer>,
 ) {
   const tEnd = view.start + w / view.pxPerSec;
   ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
@@ -143,7 +160,7 @@ export function drawMarkers(
     const end = m.time + (m.duration ?? 0);
     if (end < view.start || m.time > tEnd) continue;
     const x = Math.round(timeToX(view, m.time)) + 0.5;
-    const c = markerColor(m);
+    const c = markerColor(m, layers);
     ctx.globalAlpha = 0.55;
     ctx.fillStyle = c;
     ctx.fillRect(x - 0.5, through.y, 1, through.h);
@@ -156,19 +173,19 @@ export function drawMarkers(
     }
     // Flag: a small pennant, with the label beside it up to the next marker.
     ctx.beginPath();
-    ctx.moveTo(x - 0.5, band.y + 3);
-    ctx.lineTo(x + 9, band.y + 8);
-    ctx.lineTo(x - 0.5, band.y + 13);
+    ctx.moveTo(x - 0.5, band.y + 2);
+    ctx.lineTo(x + 9, band.y + 7);
+    ctx.lineTo(x - 0.5, band.y + 12);
     ctx.closePath();
     ctx.fill();
-    ctx.fillRect(x - 1, band.y + 3, 2, band.h - 6);
+    ctx.fillRect(x - 1, band.y + 2, 2, band.h - 4);
     if (m.label) {
       const next = markers[i + 1];
       const limit = (next ? timeToX(view, next.time) - 4 : w) - (x + 12);
       const text = fit(ctx, m.label, limit);
       if (text) {
         ctx.fillStyle = css('--text');
-        ctx.fillText(text, x + 12, band.y + 8);
+        ctx.fillText(text, x + 12, band.y + 7);
       }
     }
   }

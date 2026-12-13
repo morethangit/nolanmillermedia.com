@@ -6,6 +6,7 @@ import { initDevice } from './device';
 import { ErrorBoundary } from './ErrorBoundary';
 import './styles.css';
 
+(globalThis as { __cuesketchBooted?: boolean }).__cuesketchBooted = true;
 installErrorLog();
 initDevice();
 createRoot(document.getElementById('root')!).render(

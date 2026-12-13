@@ -9,13 +9,16 @@ import { Inspector } from './Inspector';
 import { InstallSheet } from './InstallSheet';
 import { Library } from './Library';
 import { TapTempoSheet } from './TapTempoSheet';
+import { PaletteSheet } from './palette/PaletteSheet';
+import { LayersSheet } from './LayersSheet';
 import { Readout } from './Readout';
+import { textOn } from './color/color';
 import { AUDIO_ACCEPT, needsBackup, useStore } from './store';
 import { Timeline } from './timeline/Timeline';
 import { Toolbar } from './Toolbar';
 
 const STAGE_TEXT = { reading: 'Opening', decoding: 'Decoding audio', waveform: 'Drawing waveform', saving: 'Saving' } as const;
-type SheetName = 'install' | 'device' | 'library' | 'backup' | 'calibrate' | 'tap' | null;
+type SheetName = 'install' | 'device' | 'library' | 'backup' | 'calibrate' | 'tap' | 'palettes' | 'layers' | null;
 
 export function App() {
   const d = useDevice();
@@ -26,9 +29,12 @@ export function App() {
   const error = useStore((s) => s.error);
   const notice = useStore((s) => s.notice);
   const playing = useStore((s) => s.playing);
+  const activeLayerId = useStore((s) => s.activeLayer);
+  const activeLayer = project?.layers.find((l) => l.id === activeLayerId);
   const lastBackupAt = useStore((s) => s.lastBackupAt);
   const libraryCount = useStore((s) => s.library.length);
   const [sheet, setSheet] = useState<SheetName>(null);
+  const [paletteEdit, setPaletteEdit] = useState<string | null>(null);
   const [backupId, setBackupId] = useState<string | undefined>();
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -44,6 +50,7 @@ export function App() {
   useEffect(() => {
     void st.restoreLast();
     void st.refreshLibrary();
+    void st.loadPaletteLibrary();
   }, [st]);
 
   // Drag and drop anywhere: audio starts a project, a .cuesketch/.json imports one.
@@ -124,6 +131,21 @@ export function App() {
           else s.setSelection(null);
         },
       };
+      if (e.shiftKey && /^Digit[0-9]$/.test(e.code) && !e.repeat) {
+        e.preventDefault();
+        const n = Number(e.code.slice(5));
+        if (n === 0) s.setActiveLayer(null);
+        else {
+          const l = s.project.layers[n - 1];
+          if (l) s.setActiveLayer(l.id);
+        }
+        return;
+      }
+      if (/^[1-9]$/.test(e.key) && !e.repeat) {
+        e.preventDefault();
+        s.quickPalette(Number(e.key));
+        return;
+      }
       const fn = keys[e.key.length === 1 ? e.key.toLowerCase() : e.key] ?? keys[e.key];
       if (fn && !e.repeat) {
         e.preventDefault();
@@ -167,13 +189,25 @@ export function App() {
           <>
             <div className="main-col">
               <Timeline />
-              <Toolbar />
+              <Toolbar
+                onPalettes={() => {
+                  setPaletteEdit(null);
+                  setSheet('palettes');
+                }}
+              />
               <p className="muted small meta">
                 {formatTime(song.asset.durationSec, 0)} · {(song.asset.sampleRate / 1000).toFixed(1)} kHz ·{' '}
                 <span data-testid="peaks-from">waveform {song.peaksFrom === 'cache' ? 'from cache' : 'computed'}</span>
               </p>
             </div>
-            <Inspector onBackup={() => openBackup()} onTapTempo={() => setSheet('tap')} />
+            <Inspector
+            onBackup={() => openBackup()}
+            onTapTempo={() => setSheet('tap')}
+            onPalettes={(id) => {
+              setPaletteEdit(id ?? null);
+              setSheet('palettes');
+            }}
+          />
           </>
         )}
         {project && audioMissing && !loading && (
@@ -238,8 +272,19 @@ export function App() {
           Split
         </button>
         <button
+          className="btn layer-btn"
+          disabled={!song}
+          onClick={() => setSheet('layers')}
+          aria-label={`Marker layer: ${activeLayer?.name ?? 'Markers'}`}
+          title="Marker layers"
+        >
+          <span className="layer-dot" style={{ background: activeLayer?.color ?? 'var(--muted)' }} />
+          <span className="layer-btn-name">{activeLayer?.name ?? 'Layers'}</span>
+        </button>
+        <button
           className="btn mark"
           disabled={!song}
+          style={activeLayer && song ? { background: activeLayer.color, borderColor: activeLayer.color, color: textOn(activeLayer.color) } : undefined}
           // pointerdown, not click: a click fires on release, ~100 ms after the tap.
           onPointerDown={(e) => {
             if (e.button === 0) st.mark(engine.time - stampLag(e));
@@ -253,7 +298,7 @@ export function App() {
           aria-label="Add marker"
           title="Mark (M)"
         >
-          Mark
+          {activeLayer ? <span className="mark-two">Mark<small>{activeLayer.name}</small></span> : 'Mark'}
         </button>
       </footer>
 
@@ -319,6 +364,8 @@ export function App() {
       <BackupSheet open={sheet === 'backup'} projectId={backupId} onClose={close} />
       <CalibrateSheet open={sheet === 'calibrate'} onClose={close} />
       <TapTempoSheet open={sheet === 'tap'} onClose={close} />
+      <LayersSheet open={sheet === 'layers'} onClose={close} />
+      <PaletteSheet open={sheet === 'palettes'} onClose={close} editId={paletteEdit} />
     </div>
   );
 }

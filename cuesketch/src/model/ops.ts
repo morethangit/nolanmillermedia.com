@@ -6,7 +6,7 @@
 // current so exports can say "Chorus 1 + 3.2 s".
 import { clamp } from '../audio/clock';
 import { LABEL_COLORS, newSection, uid } from './project';
-import type { Marker, MarkerKind, Project, Section, SectionLabel } from './types';
+import type { Marker, MarkerKind, MarkerLayer, Palette, PaletteRole, Project, Section, SectionLabel, Theme } from './types';
 
 export const MIN_SECTION = 0.25;
 
@@ -127,6 +127,12 @@ export function linkSection(p: Project, id: string, to: string | null): Project 
     // Avoid cycles: follow the target's chain.
     if (rootOf(p.sections, to).id === id) return p;
   }
+  const cur = p.sections.find((s) => s.id === id);
+  if (!to && cur?.linkedTo) {
+    // Unlinking: start from the shared look, then it can diverge.
+    const r = rootOf(p.sections, id);
+    return updateSection(p, id, { linkedTo: undefined, paletteId: r.paletteId, themeIds: [...r.themeIds], intensity: r.intensity });
+  }
   return updateSection(p, id, { linkedTo: to ?? undefined });
 }
 
@@ -179,4 +185,223 @@ export function prevMarker(markers: Marker[], t: number): Marker | undefined {
     else break;
   }
   return found;
+}
+
+// ── Looks: palettes, themes, intensity ───────────────────────────────────
+
+export type LookPatch = Partial<Pick<Section, 'paletteId' | 'themeIds' | 'intensity'>>;
+
+/** Set the look of sections. A linked section edits the look it shares (its root), so all repeats follow. */
+export function setLook(p: Project, ids: string[], patch: LookPatch | ((s: Section) => LookPatch)): Project {
+  const roots = new Set(ids.map((id) => rootOf(p.sections, id).id));
+  return { ...p, sections: p.sections.map((s) => (roots.has(s.id) ? { ...s, ...(typeof patch === 'function' ? patch(s) : patch) } : s)) };
+}
+
+export function upsertPalette(p: Project, pal: Palette): Project {
+  const i = p.palettes.findIndex((x) => x.id === pal.id);
+  return { ...p, palettes: i < 0 ? [...p.palettes, pal] : p.palettes.map((x, j) => (j === i ? pal : x)) };
+}
+
+/** Add a palette (preset or from the library) if the project doesn't have it yet. */
+export function ensurePalette(p: Project, pal: Palette): Project {
+  return p.palettes.some((x) => x.id === pal.id) ? p : { ...p, palettes: [...p.palettes, pal] };
+}
+
+export function deletePalette(p: Project, id: string): Project {
+  return {
+    ...p,
+    palettes: p.palettes.filter((x) => x.id !== id),
+    sections: p.sections.map((s) => (s.paletteId === id ? { ...s, paletteId: undefined } : s)),
+    markers: p.markers.map((m) => (m.paletteId === id ? { ...m, paletteId: undefined } : m)),
+  };
+}
+
+export function upsertTheme(p: Project, t: Theme): Project {
+  const i = p.themes.findIndex((x) => x.id === t.id);
+  return { ...p, themes: i < 0 ? [...p.themes, t] : p.themes.map((x, j) => (j === i ? t : x)) };
+}
+
+export function deleteTheme(p: Project, id: string): Project {
+  return {
+    ...p,
+    themes: p.themes.filter((x) => x.id !== id),
+    sections: p.sections.map((s) => (s.themeIds.includes(id) ? { ...s, themeIds: s.themeIds.filter((t) => t !== id) } : s)),
+  };
+}
+
+/** Turn a theme on or off for sections (adding it to the project if it's a preset). */
+export function toggleTheme(p: Project, ids: string[], t: Theme): Project {
+  const q = p.themes.some((x) => x.id === t.id) ? p : { ...p, themes: [...p.themes, t] };
+  const first = q.sections.find((s) => s.id === rootOf(q.sections, ids[0] ?? '').id);
+  const on = !first?.themeIds.includes(t.id);
+  return setLook(q, ids, (s) => ({ themeIds: on ? [...new Set([...s.themeIds, t.id])] : s.themeIds.filter((x) => x !== t.id) }));
+}
+
+export type LookNow = {
+  section: Section | undefined;
+  palette: Palette | undefined;
+  themes: Theme[];
+  intensity: number;
+  /** A hit marker with a palette flashing right now. */
+  flash: Palette | undefined;
+};
+
+const FLASH_SEC = 0.25;
+
+/** What the plan says the stage looks like at time t: the section's look, overridden by change markers. */
+export function lookAt(p: Project, t: number): LookNow {
+  const section = sectionAt(p.sections, t);
+  const look = section ? effectiveLook(p.sections, section) : { paletteId: undefined, themeIds: [], intensity: 0 };
+  let paletteId = look.paletteId;
+  // The latest look-change marker with a palette inside this section wins.
+  let best = -Infinity;
+  let flash: Palette | undefined;
+  for (const m of p.markers) {
+    if (!m.paletteId || m.time > t) continue;
+    if (m.kind === 'hit') {
+      if (t - m.time <= (m.duration ?? FLASH_SEC)) flash = p.palettes.find((x) => x.id === m.paletteId);
+      continue;
+    }
+    if (m.kind === 'change' && m.time > best && (!section || m.time >= section.start)) {
+      best = m.time;
+      paletteId = m.paletteId;
+    }
+  }
+  return {
+    section,
+    palette: p.palettes.find((x) => x.id === paletteId),
+    themes: look.themeIds.map((id) => p.themes.find((x) => x.id === id)).filter((x): x is Theme => !!x),
+    intensity: look.intensity,
+    flash,
+  };
+}
+
+/** The colour a palette uses for a stage role, falling back sensibly. */
+export function roleColor(pal: Palette | undefined, role: PaletteRole): string | undefined {
+  if (!pal?.colors.length) return undefined;
+  const by = (r: PaletteRole) => pal.colors.find((c) => c.role === r)?.hex;
+  const order: Record<PaletteRole, PaletteRole[]> = {
+    front: ['front', 'primary'],
+    back: ['back', 'primary'],
+    accent: ['accent', 'primary', 'back'],
+    audience: ['audience'],
+    primary: ['primary', 'back', 'front'],
+  };
+  for (const r of order[role]) {
+    const h = by(r);
+    if (h) return h;
+  }
+  const idx: Record<PaletteRole, number> = { back: 0, accent: 1, front: 2, primary: 0, audience: 3 };
+  return role === 'audience' ? undefined : pal.colors[Math.min(idx[role], pal.colors.length - 1)]!.hex;
+}
+
+/** Replace a palette with an edited one under a (possibly) new id, keeping every use of it. */
+export function replacePalette(p: Project, oldId: string, pal: Palette): Project {
+  const has = p.palettes.some((x) => x.id === oldId);
+  const palettes = has ? p.palettes.map((x) => (x.id === oldId ? pal : x)) : [...p.palettes.filter((x) => x.id !== pal.id), pal];
+  if (oldId === pal.id) return { ...p, palettes };
+  return {
+    ...p,
+    palettes: palettes.filter((x, i, a) => a.findIndex((y) => y.id === x.id) === i),
+    sections: p.sections.map((s) => (s.paletteId === oldId ? { ...s, paletteId: pal.id } : s)),
+    markers: p.markers.map((m) => (m.paletteId === oldId ? { ...m, paletteId: pal.id } : m)),
+  };
+}
+
+// ── Marker layers ───────────────────────────────────────────────────────
+
+export const LAYER_COLORS = ['#ff4f6d', '#4fc3ff', '#ffd24f', '#7dff8a', '#c38bff', '#ff9a3d', '#4fffe0', '#ff7ad9'];
+
+export function addLayer(p: Project, init: Partial<MarkerLayer> & { name: string }): { project: Project; id: string } {
+  const used = new Set(p.layers.map((l) => l.color));
+  const l: MarkerLayer = {
+    id: uid(),
+    color: LAYER_COLORS.find((c) => !used.has(c)) ?? LAYER_COLORS[p.layers.length % LAYER_COLORS.length]!,
+    kind: 'hit',
+    ...init,
+  };
+  return { project: { ...p, layers: [...p.layers, l] }, id: l.id };
+}
+
+export function updateLayer(p: Project, id: string, patch: Partial<MarkerLayer>): Project {
+  return { ...p, layers: p.layers.map((l) => (l.id === id ? { ...l, ...patch } : l)) };
+}
+
+/** Remove a layer; its markers are deleted, or moved to the general row. */
+export function deleteLayer(p: Project, id: string, withMarkers: boolean): Project {
+  return {
+    ...p,
+    layers: p.layers.filter((l) => l.id !== id),
+    markers: withMarkers ? p.markers.filter((m) => m.layerId !== id) : p.markers.map((m) => (m.layerId === id ? { ...m, layerId: undefined } : m)),
+  };
+}
+
+export function moveLayer(p: Project, id: string, dir: -1 | 1): Project {
+  const i = p.layers.findIndex((l) => l.id === id);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= p.layers.length) return p;
+  const layers = [...p.layers];
+  [layers[i], layers[j]] = [layers[j]!, layers[i]!];
+  return { ...p, layers };
+}
+
+/** Markers on layers that are shown. */
+export function visibleMarkers(p: Project): Marker[] {
+  const hidden = new Set(p.layers.filter((l) => l.hidden).map((l) => l.id));
+  return hidden.size ? p.markers.filter((m) => !m.layerId || !hidden.has(m.layerId)) : p.markers;
+}
+
+/** Sections that repeat `s`: linked to the same look, the same type (verse, chorus…), or the same analysis group. */
+export function repeatsOf(p: Project, s: Section): Section[] {
+  const root = rootOf(p.sections, s.id).id;
+  return p.sections.filter(
+    (x) =>
+      x.id !== s.id &&
+      (rootOf(p.sections, x.id).id === root ||
+        (s.label !== 'custom' && x.label === s.label) ||
+        (s.label === 'custom' && x.label === 'custom' && !!s.group && x.group === s.group)),
+  );
+}
+
+/** Fractional beat index of t (linear between beats, extrapolated at the ends). */
+function beatPos(beats: number[], t: number): number {
+  const n = beats.length;
+  let i = 0;
+  while (i < n - 2 && beats[i + 1]! <= t) i++;
+  const a = beats[i]!;
+  const b = beats[i + 1]!;
+  return i + (t - a) / (b - a);
+}
+
+function timeAtBeat(beats: number[], pos: number): number {
+  const n = beats.length;
+  const i = Math.max(0, Math.min(n - 2, Math.floor(pos)));
+  const a = beats[i]!;
+  const b = beats[i + 1]!;
+  return a + (pos - i) * (b - a);
+}
+
+/**
+ * Copy a marker into every repeat of its section, at the same place in the section: the same number of beats
+ * after the section starts when there's a beat grid (so it follows tempo drift), otherwise the same seconds.
+ * Skips repeats that already have a marker on the same layer within 60 ms, and ones too short to hold it.
+ */
+export function copyToRepeats(p: Project, markerId: string): { project: Project; added: number } {
+  const m = p.markers.find((x) => x.id === markerId);
+  const s = m && sectionAt(p.sections, m.time);
+  if (!m || !s) return { project: p, added: 0 };
+  const beats = p.analysis?.beats ?? [];
+  const grid = beats.length >= 2;
+  const rel = grid ? beatPos(beats, m.time) - beatPos(beats, s.start) : m.time - s.start;
+  const out: Marker[] = [];
+  for (const r of repeatsOf(p, s)) {
+    const t = grid ? timeAtBeat(beats, beatPos(beats, r.start) + rel) : r.start + rel;
+    if (t < r.start - 1e-6 || t >= r.end) continue;
+    const clash = p.markers.some((x) => x.layerId === m.layerId && Math.abs(x.time - t) < 0.06);
+    if (clash) continue;
+    const { id: _id, sectionId: _s, offset: _o, time: _t, ...rest } = m;
+    out.push({ ...rest, id: uid(), time: Math.round(t * 1000) / 1000 });
+  }
+  if (!out.length) return { project: p, added: 0 };
+  return { project: normalize({ ...p, markers: [...p.markers, ...out] }), added: out.length };
 }

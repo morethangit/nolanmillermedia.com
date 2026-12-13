@@ -3,16 +3,20 @@ import { formatTime } from '../audio/clock';
 import { requestFrame, useFrame } from '../frame';
 import { moveBoundary, sectionAt, updateMarker } from '../model/ops';
 import { sectionNames } from '../model/project';
-import type { Project } from '../model/types';
+import type { Marker, MarkerLayer, Project } from '../model/types';
 import { useStore } from '../store';
-import { css, drawEnergy, drawGrid, drawMarkers, drawRuler, drawSections, drawWave, markerColor, prepare } from './draw';
+import { css, drawEnergy, drawGrid, drawMarkers, drawRowLabel, drawRuler, drawSections, drawWave, markerColor, prepare } from './draw';
 import { clampView, timeToX, xToTime, zoomAt, type View } from './view';
 
 export const RULER = 22;
 export const SECTIONS = 34;
-export const MARKERS = 34;
+export const MARKERS = 34; // one row of markers
+export const ROW = 24; // each row when there are marker layers
 export const ENERGY = 30;
 const MINI = 40;
+
+/** The marker rows: the general row (layer null), then each shown layer. */
+type Row = { layer: MarkerLayer | null; markers: Marker[] };
 
 type Band = 'ruler' | 'sections' | 'wave' | 'markers' | 'energy';
 
@@ -39,6 +43,17 @@ export function Timeline() {
   const selected = useStore((s) => s.selected);
   const duration = song.asset.durationSec;
   const names = useMemo(() => sectionNames(project.sections), [project.sections]);
+  const layerMap = useMemo(() => new Map(project.layers.map((l) => [l.id, l])), [project.layers]);
+  const rows = useMemo<Row[]>(() => {
+    const shown = project.layers.filter((l) => !l.hidden);
+    const known = new Set(project.layers.map((l) => l.id));
+    const general = project.markers.filter((m) => !m.layerId || !known.has(m.layerId));
+    if (!project.layers.length) return [{ layer: null, markers: general }];
+    return [{ layer: null, markers: general }, ...shown.map((l) => ({ layer: l, markers: project.markers.filter((m) => m.layerId === l.id) }))];
+  }, [project.layers, project.markers]);
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
+  const markersH = rows.length === 1 ? MARKERS : rows.length * ROW;
 
   const boxRef = useRef<HTMLDivElement>(null);
   const miniBase = useRef<HTMLCanvasElement>(null);
@@ -62,8 +77,8 @@ export function Timeline() {
     const h = H();
     return {
       sections: { y: RULER, h: SECTIONS },
-      wave: { y: RULER + SECTIONS, h: h - RULER - SECTIONS - MARKERS - ENERGY },
-      markers: { y: h - MARKERS - ENERGY, h: MARKERS },
+      wave: { y: RULER + SECTIONS, h: h - RULER - SECTIONS - markersH - ENERGY },
+      markers: { y: h - markersH - ENERGY, h: markersH },
       energy: { y: h - ENERGY, h: ENERGY },
     };
   };
@@ -76,13 +91,24 @@ export function Timeline() {
     return 'energy';
   };
 
+  const rowBand = (i: number) => {
+    const b = bands().markers;
+    const h = rowsRef.current.length === 1 ? b.h : ROW;
+    return { y: b.y + i * h, h };
+  };
+  const rowAt = (y: number) => Math.max(0, Math.min(rowsRef.current.length - 1, Math.floor((y - bands().markers.y) / (rowsRef.current.length === 1 ? markersH : ROW))));
+  const rowOf = (m: Marker) => {
+    const i = rowsRef.current.findIndex((r) => r.markers.includes(m));
+    return i < 0 ? 0 : i;
+  };
+
   // Static layer.
   useEffect(() => {
     const h = H();
     const b = bands();
     const ctx = prepare(base.current!, width, h);
     drawRuler(ctx, view, width, RULER, duration);
-    drawSections(ctx, project.sections, names, view, width, b.sections, { y: b.wave.y, h: b.wave.h + MARKERS });
+    drawSections(ctx, project.sections, names, view, width, b.sections, { y: b.wave.y, h: b.wave.h + markersH });
     ctx.fillStyle = css('--line');
     ctx.fillRect(0, b.wave.y + b.wave.h / 2, width, 1);
     ctx.fillRect(0, b.markers.y, width, 1);
@@ -92,14 +118,24 @@ export function Timeline() {
     ctx.fillStyle = css('--line');
     ctx.fillRect(0, b.energy.y, width, 1);
     if (a?.energy.values.length) drawEnergy(ctx, a.energy, view, width, b.energy);
-    drawMarkers(ctx, project.markers, view, width, b.markers, { y: b.wave.y, h: b.wave.h });
+    rows.forEach((r, i) => {
+      const rb = rowBand(i);
+      if (i > 0) {
+        ctx.fillStyle = css('--line');
+        ctx.globalAlpha = 0.5;
+        ctx.fillRect(0, rb.y, width, 1);
+        ctx.globalAlpha = 1;
+      }
+      drawMarkers(ctx, r.markers, view, width, rb, { y: b.wave.y, h: b.wave.h }, layerMap);
+      if (rows.length > 1) drawRowLabel(ctx, r.layer?.name ?? 'Markers', r.layer?.color ?? css('--muted'), rb);
+    });
     ctx.fillStyle = css('--muted');
     ctx.font = '12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
     ctx.textBaseline = 'middle';
     if (!project.sections.length) ctx.fillText('Sections: press Split (S) at the start of each part', 8, b.sections.y + b.sections.h / 2);
     if (!project.markers.length) ctx.fillText('Markers: tap Mark (M) on hits while it plays', 8, b.markers.y + b.markers.h / 2);
     ctx.fillText(a?.energy.values.length ? 'Energy' : 'Energy: appears after analysis', 8, b.energy.y + 11);
-  }, [song, project.sections, project.markers, project.analysis, project.downbeatOffset, names, view, width, theme, duration]);
+  }, [song, project.sections, rows, layerMap, project.analysis, project.downbeatOffset, names, view, width, theme, duration, markersH]);
 
   useEffect(() => {
     const ctx = prepare(miniBase.current!, width, MINI);
@@ -111,11 +147,11 @@ export function Timeline() {
     }
     ctx.globalAlpha = 1;
     drawWave(ctx, song.peaks, { start: 0, pxPerSec: k }, width, 2, MINI - 4, css('--wave-dim'));
-    for (const m of project.markers) {
-      ctx.fillStyle = markerColor(m);
+    for (const m of rows.flatMap((r) => r.markers)) {
+      ctx.fillStyle = markerColor(m, layerMap);
       ctx.fillRect(Math.round(m.time * k), MINI - 6, 1, 6);
     }
-  }, [song, project.sections, project.markers, width, theme, duration]);
+  }, [song, project.sections, rows, layerMap, width, theme, duration]);
 
   // Moving layer.
   useFrame(
@@ -151,10 +187,11 @@ export function Timeline() {
         const m = project.markers.find((x) => x.id === selected.id);
         if (m) {
           const x = timeToX(v, m.time);
+          const rb = rowBand(rowOf(m));
           ctx.strokeStyle = css('--text');
           ctx.lineWidth = 2;
-          ctx.strokeRect(x - 6, b.markers.y + 1, 20, b.markers.h - 2);
-          ctx.fillStyle = markerColor(m);
+          ctx.strokeRect(x - 6, rb.y + 1, 20, rb.h - 2);
+          ctx.fillStyle = markerColor(m, layerMap);
           ctx.fillRect(x - 1, b.wave.y, 2, b.wave.h);
         }
       }
@@ -192,7 +229,7 @@ export function Timeline() {
       m.fillStyle = css('--playhead');
       m.fillRect(Math.round(t * k) - 1, 0, 2, MINI);
     },
-    [width, selection, loopOn, theme, view, song, selected, project.sections, project.markers],
+    [width, selection, loopOn, theme, view, song, selected, project.sections, project.markers, rows, layerMap, markersH],
   );
 
   useEffect(() => {
@@ -240,12 +277,12 @@ export function Timeline() {
     return best;
   }
 
-  function markerAt(p: Project, x: number, touch: boolean): string | null {
+  function markerAt(x: number, y: number, touch: boolean): string | null {
     const v = useStore.getState().view;
     const tol = touch ? 16 : 8;
     let best: string | null = null;
     let bestD = tol;
-    for (const m of p.markers) {
+    for (const m of rowsRef.current[rowAt(y)]?.markers ?? []) {
       const d = Math.abs(timeToX(v, m.time) + 3 - x); // the flag sits just right of the line
       if (d <= bestD) {
         bestD = d;
@@ -289,7 +326,7 @@ export function Timeline() {
       return;
     }
     if (band === 'markers') {
-      const id = markerAt(p, x, touch);
+      const id = markerAt(x, y, touch);
       const isSel = id && s.selected?.kind === 'marker' && s.selected.id === id;
       if (id && (!touch || isSel)) {
         const m = p.markers.find((q) => q.id === id)!;
@@ -334,7 +371,7 @@ export function Timeline() {
       const band = bandAt(y);
       el.style.cursor =
         band === 'sections' && edgeAt(p, x, false) ? 'ew-resize'
-        : band === 'markers' && markerAt(p, x, false) ? 'grab'
+        : band === 'markers' && markerAt(x, y, false) ? 'grab'
         : band === 'sections' || band === 'markers' ? 'pointer'
         : 'text';
       requestFrame();
@@ -422,7 +459,7 @@ export function Timeline() {
         <canvas ref={miniBase} />
         <canvas ref={miniTop} className="top" data-testid="minimap" onPointerDown={miniSeek} onPointerMove={miniSeek} />
       </div>
-      <div className="stage" aria-label="Timeline: sections, waveform and markers">
+      <div className="stage" style={markersH > MARKERS ? { height: `calc(var(--stage-h) + ${markersH - MARKERS}px)` } : undefined} aria-label="Timeline: sections, waveform and markers">
         <canvas ref={base} />
         <canvas
           ref={top}

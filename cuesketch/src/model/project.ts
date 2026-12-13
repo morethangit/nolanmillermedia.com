@@ -59,6 +59,7 @@ export function newProject(mix: AssetRef): Project {
     audio: { mix, stems: [] },
     sections: [],
     markers: [],
+    layers: [],
     palettes: [],
     themes: [],
   };
@@ -111,6 +112,7 @@ export function migrate(raw: unknown): Project {
     audio: { ...proj.audio, stems: proj.audio?.stems ?? [] },
     palettes: proj.palettes ?? [],
     themes: proj.themes ?? [],
+    layers: proj.layers ?? [],
     sections: proj.sections.map((s) => ({
       ...s,
       themeIds: s.themeIds ?? [],

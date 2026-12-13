@@ -1,5 +1,44 @@
 # Changelog
 
+## Phase 4 — in progress
+
+### Marker layers (your request, added to the plan)
+
+- **Layers** are named, coloured rows of markers for a recurring sound or cue (“Snare”, “Blinders”, “Vocal in”).
+  The markers lane shows one row per layer (plus the general Markers row), and the timeline grows to fit them.
+- **The layer button** next to Mark shows the active layer; the Mark button takes its colour and name. Mark and M
+  add to that layer, with the layer's kind (hit, look change, cue or idea). **Shift+1–9** switches layers,
+  **Shift+0** goes back to Markers. The active layer is remembered per song.
+- **Layers sheet** (tap the layer button): add, rename, recolour, set the kind, hide/show, reorder, delete (its
+  markers move to Markers). Hidden layers are skipped by ⏮ ⏭ / `[` `]`, so hiding the others steps through one cue.
+- **Marker inspector**: move a marker to another layer, and **Copy to every repeat**, which puts the marker at the
+  same spot in every repeat of its section (same type, linked, or same analysis group). With a beat grid it counts
+  beats from the section start, so it lands on the same hit even if the tempo drifts; it skips repeats that
+  already have it.
+- Data: `Project.layers` and `Marker.layerId` (optional; older projects and backups load with no layers).
+
+### Palettes and themes (so far)
+
+- Palette sheet (toolbar → Palettes, or from a section or marker): this song's palettes, 13 presets, and **My
+  library** shared across songs. Tap to apply to the selected section(s) or marker; **1–9** apply the song's
+  palettes to the selection or the section at the playhead.
+- Palette editor: 2–6 colours, each with hex, optional name (a description is shown otherwise) and stage role
+  (back wash, front wash, accent/beams, audience, primary). Colour wheel with lightness, harmonies built in OKLCH
+  (complementary, analogous, triadic, split, square, shades), and **From an image…** (album art, moodboard) which
+  picks the main colours, favouring vivid ones. The image never leaves the device.
+- Themes: mood (warm, cold, intimate, huge, chaotic) and motion (still, slow, pulse, chase, strobe) chips per
+  section, plus your own themes with a description.
+- Linked sections share one look: changing the palette, themes or intensity of Chorus 2 changes Chorus 1's too.
+  Unlinking keeps a copy that can then diverge.
+- Look-change markers with a palette override the section's palette until the section ends; hit markers with a
+  palette flash it (for the stage preview, coming next).
+- Deviation: palettes from images use a small built-in k-means instead of node-vibrant (one less dependency,
+  about 2 KB). culori is used as planned (6.5 KB gzipped).
+
+### Other
+
+- Browsers too old to run CueSketch now show a message instead of a blank page.
+
 ## Phase 3 — Analysis (2026-12-13)
 
 - **Automatic analysis on import**, in a Web Worker so playback and editing stay responsive. A 6-minute song

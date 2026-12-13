@@ -1,19 +1,20 @@
 import { useMemo } from 'react';
 import { formatTime } from './audio/clock';
-import { linkSection, mergeWithNext, rootOf, setLabel, updateMarker, updateSection } from './model/ops';
+import { copyToRepeats, linkSection, mergeWithNext, repeatsOf, rootOf, sectionAt, setLabel, setLook, updateMarker, updateSection } from './model/ops';
+import { PaletteField, ThemeField } from './palette/LookFields';
 import { KIND_COLORS, KIND_NAMES, LABEL_COLORS, SHORT_NAMES, sectionNames } from './model/project';
 import { MARKER_KINDS, SECTION_LABELS, type Marker, type Project, type Section } from './model/types';
 import { AnalysisPanel } from './AnalysisPanel';
 import { needsBackup, useStore } from './store';
 
-export function Inspector(props: { onBackup: () => void; onTapTempo: () => void }) {
+export function Inspector(props: { onBackup: () => void; onTapTempo: () => void; onPalettes: (editId?: string) => void }) {
   const project = useStore((s) => s.project)!;
   const selected = useStore((s) => s.selected);
   const sec = selected?.kind === 'section' ? project.sections.find((s) => s.id === selected.id) : undefined;
   const mk = selected?.kind === 'marker' ? project.markers.find((m) => m.id === selected.id) : undefined;
   return (
     <aside className="inspector" aria-label="Inspector">
-      {sec ? <SectionPanel project={project} s={sec} /> : mk ? <MarkerPanel m={mk} /> : <SongPanel project={project} onBackup={props.onBackup} onTapTempo={props.onTapTempo} />}
+      {sec ? <SectionPanel project={project} s={sec} onPalettes={props.onPalettes} /> : mk ? <MarkerPanel project={project} m={mk} onPalettes={props.onPalettes} /> : <SongPanel project={project} onBackup={props.onBackup} onTapTempo={props.onTapTempo} />}
     </aside>
   );
 }
@@ -34,7 +35,7 @@ function Head(props: { title: string; sub?: string; color?: string }) {
   );
 }
 
-function SectionPanel({ project, s }: { project: Project; s: Section }) {
+function SectionPanel({ project, s, onPalettes }: { project: Project; s: Section; onPalettes: (editId?: string) => void }) {
   const edit = useStore((x) => x.edit);
   const st = useStore.getState();
   const names = useMemo(() => sectionNames(project.sections), [project.sections]);
@@ -42,6 +43,7 @@ function SectionPanel({ project, s }: { project: Project; s: Section }) {
   const earlier = project.sections.slice(0, idx);
   const linkedRoot = s.linkedTo ? rootOf(project.sections, s.id) : null;
   const look = linkedRoot ?? s;
+  const shared = linkedRoot ? `shared with ${names.get(linkedRoot.id)}` : undefined;
   return (
     <div className="panel">
       <Head title={names.get(s.id) ?? ''} sub={`${formatTime(s.start)} – ${formatTime(s.end)} · ${formatTime(s.end - s.start, 1)}`} color={s.color} />
@@ -114,18 +116,20 @@ function SectionPanel({ project, s }: { project: Project; s: Section }) {
           ))}
         </select>
       </label>
+      <PaletteField project={project} paletteId={look.paletteId} onPick={(pal) => st.applyPalette(pal)} onMore={onPalettes} note={shared} />
+      <ThemeField project={project} sectionId={s.id} themeIds={look.themeIds} note={shared} />
       <label className="field">
         <span className="label">
           Intensity <strong>{look.intensity}</strong>
-          {linkedRoot && <span className="muted small"> · from {names.get(linkedRoot.id)}</span>}
+          {shared && <span className="muted small"> · {shared}</span>}
         </span>
         <input
           type="range"
           min={0}
           max={100}
           value={look.intensity}
-          disabled={!!linkedRoot}
-          onChange={(e) => edit((p) => updateSection(p, s.id, { intensity: Number(e.target.value) }), `int${s.id}`)}
+          aria-label="Intensity"
+          onChange={(e) => edit((p) => setLook(p, [s.id], { intensity: Number(e.target.value) }), `int${look.id}`)}
           onPointerUp={st.endGesture}
         />
       </label>
@@ -168,14 +172,49 @@ function SectionPanel({ project, s }: { project: Project; s: Section }) {
   );
 }
 
-function MarkerPanel({ m }: { m: Marker }) {
+function MarkerPanel({ project, m, onPalettes }: { project: Project; m: Marker; onPalettes: (editId?: string) => void }) {
   const edit = useStore((x) => x.edit);
   const st = useStore.getState();
   const nudge = (dt: number) => edit((p) => updateMarker(p, m.id, { time: Math.max(0, m.time + dt) }), `nudge${m.id}`);
-  const color = m.color || KIND_COLORS[m.kind];
+  const layer = project.layers.find((l) => l.id === m.layerId);
+  const color = m.color || layer?.color || KIND_COLORS[m.kind];
+  const sec = sectionAt(project.sections, m.time);
+  const repeats = sec ? repeatsOf(project, sec) : [];
+  const secNames = sectionNames(project.sections);
   return (
     <div className="panel">
-      <Head title={m.label || KIND_NAMES[m.kind]} sub={formatTime(m.time, 2)} color={color} />
+      <Head title={m.label || layer?.name || KIND_NAMES[m.kind]} sub={`${formatTime(m.time, 2)}${sec ? ` · ${secNames.get(sec.id)}` : ''}`} color={color} />
+      <label className="field">
+        <span className="label">Layer</span>
+        <select className="input" value={layer?.id ?? ''} onChange={(e) => edit((p) => updateMarker(p, m.id, { layerId: e.target.value || undefined }))}>
+          <option value="">Markers (no layer)</option>
+          {project.layers.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.name}
+              {l.hidden ? ' (hidden)' : ''}
+            </option>
+          ))}
+        </select>
+      </label>
+      {repeats.length > 0 && (
+        <div className="field">
+          <button
+            className="btn small"
+            onClick={() => {
+              const r = copyToRepeats(project, m.id);
+              if (r.added) edit(() => r.project);
+              useStore.setState({
+                notice: r.added
+                  ? `Added ${r.added} marker${r.added > 1 ? 's' : ''} at the same spot in ${repeats.length > 1 ? 'the other' : 'the matching'} section${repeats.length > 1 ? 's' : ''}.`
+                  : 'Every repeat already has this marker (or is too short for it).',
+              });
+            }}
+          >
+            Copy to every repeat ({repeats.map((r) => secNames.get(r.id)).join(', ')})
+          </button>
+          <span className="muted small">Same number of beats into each section, so it lands on the same hit.</span>
+        </div>
+      )}
       <div className="field">
         <span className="label">Kind</span>
         <div className="chips" role="radiogroup" aria-label="Marker kind">
@@ -203,6 +242,15 @@ function MarkerPanel({ m }: { m: Marker }) {
           onBlur={st.endGesture}
         />
       </label>
+      {(m.kind === 'change' || m.kind === 'hit') && (
+        <PaletteField
+          project={project}
+          paletteId={m.paletteId}
+          onPick={(pal) => st.applyPalette(pal)}
+          onMore={onPalettes}
+          note={m.kind === 'change' ? 'from here to the end of the section' : 'a flash on the hit'}
+        />
+      )}
       <div className="field">
         <span className="label">Time</span>
         <div className="row">

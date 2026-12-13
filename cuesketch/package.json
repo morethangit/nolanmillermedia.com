@@ -13,6 +13,7 @@
     "icons": "node scripts/make-icons.mjs"
   },
   "dependencies": {
+    "culori": "^4.0.2",
     "dexie": "^4.4.7",
     "fflate": "^0.8.4",
     "react": "^19.3.1",
@@ -21,6 +22,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
+    "@types/culori": "^4.0.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

@@ -2,7 +2,7 @@ import { useStore } from './store';
 
 const SPEEDS = [1, 0.9, 0.75, 0.6, 0.5];
 
-export function Toolbar() {
+export function Toolbar(props: { onPalettes: () => void }) {
   const s = useStore();
   return (
     <>
@@ -74,6 +74,9 @@ export function Toolbar() {
           </select>
         </label>
         <div className="group">
+          <button className="btn" onClick={props.onPalettes} title="Palettes (1–9 apply the song's palettes)">
+            Palettes
+          </button>
           <button
             className={`btn ${s.following ? 'on' : ''}`}
             aria-pressed={s.following}

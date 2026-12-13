@@ -68,7 +68,20 @@ export type Marker = {
   color?: string;
   paletteId?: string;
   stemId?: string;
+  layerId?: string; // a MarkerLayer; none = the general row
   note?: string;
+};
+
+/**
+ * A named row of markers for one recurring sound or cue ("Snare", "Blinders", "Vocal in"), with its own colour.
+ * Not in the original plan: added so a repeated cue can be marked and seen clearly every time.
+ */
+export type MarkerLayer = {
+  id: string;
+  name: string;
+  color: string;
+  kind: MarkerKind; // kind given to marks made on this layer
+  hidden?: boolean;
 };
 
 export type PaletteRole = 'primary' | 'accent' | 'back' | 'front' | 'audience';
@@ -100,6 +113,7 @@ export type Project = {
   analysis?: Analysis;
   sections: Section[];
   markers: Marker[];
+  layers: MarkerLayer[];
   palettes: Palette[];
   themes: Theme[];
   notes?: string;

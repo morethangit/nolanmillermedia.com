@@ -9,9 +9,11 @@ import {
   beatsPerBar, downbeatsFrom, nearestBeat, parseAllin1, retempo, shiftGrid, snapTime, suggestionSections, uniformGrid,
   withDownbeats, type SnapMode, type TempoFactor,
 } from './model/grid';
-import { acceptAll, addMarker, deleteMarker, deleteSection, nextMarker, prevMarker, splitAt } from './model/ops';
+import {
+  acceptAll, addMarker, deleteMarker, deleteSection, ensurePalette, nextMarker, prevMarker, sectionAt, setLook, splitAt, updateLayer, updateMarker, visibleMarkers,
+} from './model/ops';
 import { migrate, newProject, uid } from './model/project';
-import type { Analysis, MarkerKind, Project } from './model/types';
+import type { Analysis, MarkerKind, Palette, Project } from './model/types';
 import { audioPath, extOf, peaksPath, readFile, sha256, writeFile, type AssetRef } from './storage/assets';
 import { exportBundle, exportPlan, importProjectFile } from './storage/bundle';
 import { deleteProject, getMeta, getProject, listProjects, markBackedUp, saveProject, setMeta, type ProjectRow } from './storage/db';
@@ -49,9 +51,23 @@ type State = {
   following: boolean;
   analyzing: { stage: string; fraction: number } | null;
   snap: SnapMode;
+  /** Marker layer that Mark / M adds to; null = the general row. */
+  activeLayer: string | null;
+  /** Palettes saved across projects (Dexie meta 'paletteLibrary'). */
+  paletteLibrary: Palette[];
 };
 
 type Actions = {
+  /** Sections a look action applies to: the selected section, those under the A–B selection, or the one at the playhead. */
+  lookTargets(): string[];
+  setActiveLayer(id: string | null): void;
+  /** Apply a palette (adding it to the project if needed) to the selected marker or the look targets. */
+  applyPalette(pal: Palette | null): void;
+  /** 1–9: apply the project's nth palette. */
+  quickPalette(n: number): void;
+  loadPaletteLibrary(): Promise<void>;
+  saveToLibrary(pal: Palette): Promise<void>;
+  removeFromLibrary(id: string): Promise<void>;
   analyze(auto?: boolean): void;
   cancelAnalysis(): void;
   setTempo(how: TempoFactor): void;
@@ -228,6 +244,9 @@ export const useStore = create<State & Actions>()((set, get) => {
       following: true,
       lastBackupAt,
       view: fitView(get().viewWidth, d),
+      activeLayer: project.layers.some((l) => l.id === localStorage.getItem(`cuesketch.layer.${project.id}`))
+        ? localStorage.getItem(`cuesketch.layer.${project.id}`)
+        : null,
     });
     coalesceKey = null;
     void setMeta('lastProjectId', project.id);
@@ -266,7 +285,63 @@ export const useStore = create<State & Actions>()((set, get) => {
     viewWidth: 800,
     following: true,
     analyzing: null,
+    paletteLibrary: [],
+    activeLayer: null,
     snap: ((localStorage.getItem(SNAP_KEY) as SnapMode | null) ?? 'beat'),
+
+    setActiveLayer(id) {
+      set({ activeLayer: id });
+      const pid = get().project?.id;
+      if (pid) localStorage.setItem(`cuesketch.layer.${pid}`, id ?? '');
+    },
+
+    // ── Looks ────────────────────────────────────────────────────────
+    lookTargets() {
+      const { project: p, selected, selection } = get();
+      if (!p?.sections.length) return [];
+      if (selected?.kind === 'section') return [selected.id];
+      if (selection && selection.end - selection.start > 0.05)
+        return p.sections.filter((x) => x.end > selection.start + 0.01 && x.start < selection.end - 0.01).map((x) => x.id);
+      const at = sectionAt(p.sections, engine.time);
+      return at ? [at.id] : [];
+    },
+
+    applyPalette(pal) {
+      const { project: p, selected } = get();
+      if (!p) return;
+      if (selected?.kind === 'marker') {
+        get().edit((q) => updateMarker(pal ? ensurePalette(q, pal) : q, selected.id, { paletteId: pal?.id }));
+        return;
+      }
+      const ids = get().lookTargets();
+      if (!ids.length) {
+        set({ notice: 'Split the song into sections first (S), then give each a palette.' });
+        return;
+      }
+      get().edit((q) => setLook(pal ? ensurePalette(q, pal) : q, ids, { paletteId: pal?.id }));
+    },
+
+    quickPalette(n) {
+      const pal = get().project?.palettes[n - 1];
+      if (pal) get().applyPalette(pal);
+    },
+
+    async loadPaletteLibrary() {
+      set({ paletteLibrary: (await getMeta<Palette[]>('paletteLibrary')) ?? [] });
+    },
+
+    async saveToLibrary(pal) {
+      const lib = get().paletteLibrary.filter((x) => x.id !== pal.id);
+      const next = [...lib, { ...pal, source: pal.source === 'preset' ? 'manual' : pal.source }];
+      set({ paletteLibrary: next });
+      await setMeta('paletteLibrary', next);
+    },
+
+    async removeFromLibrary(id) {
+      const next = get().paletteLibrary.filter((x) => x.id !== id);
+      set({ paletteLibrary: next });
+      await setMeta('paletteLibrary', next);
+    },
 
     // ── Analysis ─────────────────────────────────────────────────────
     analyze(auto = false) {
@@ -593,14 +668,15 @@ export const useStore = create<State & Actions>()((set, get) => {
       set({ selected: { kind: 'section', id } });
     },
 
-    mark(at, kind = 'hit') {
+    mark(at, kind) {
       const p = get().project;
       if (!p) return;
       let t = at ?? engine.time;
       // Compensate for how late the tap lands after the sound, in song time.
       if (engine.playing) t -= (get().latencyMs / 1000) * engine.rate;
-      const r = addMarker(p, t, kind, duration());
-      get().edit(() => r.project);
+      const layer = p.layers.find((l) => l.id === get().activeLayer);
+      const r = addMarker(p, t, kind ?? layer?.kind ?? 'hit', duration());
+      get().edit(() => (layer ? updateLayer(updateMarker(r.project, r.id, { layerId: layer.id }), layer.id, { hidden: false }) : r.project));
       // While playing, don't steal focus from tapping; when paused, select it for editing.
       if (!engine.playing) set({ selected: { kind: 'marker', id: r.id } });
     },
@@ -608,7 +684,8 @@ export const useStore = create<State & Actions>()((set, get) => {
     jumpMarker(dir) {
       const p = get().project;
       if (!p) return;
-      const m = dir > 0 ? nextMarker(p.markers, engine.time) : prevMarker(p.markers, engine.time);
+      const list = visibleMarkers(p);
+      const m = dir > 0 ? nextMarker(list, engine.time) : prevMarker(list, engine.time);
       if (m) {
         get().seek(m.time);
         set({ selected: { kind: 'marker', id: m.id } });

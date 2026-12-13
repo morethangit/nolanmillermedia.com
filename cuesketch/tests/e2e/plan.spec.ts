@@ -36,7 +36,7 @@ test('split, label, rename and drag a section edge; undo and redo', async ({ pag
   await clickSection(page, 80, 120);
   await page.getByRole('radio', { name: 'Chorus' }).click();
   await expect(page.locator('.insp-head h2')).toHaveText('Chorus');
-  await page.getByLabel('Name').fill('Big chorus');
+  await page.getByLabel('Name', { exact: true }).fill('Big chorus');
   await expect(page.locator('.insp-head h2')).toHaveText('Big chorus');
 
   // Drag the 20 s boundary to ~30 s.
