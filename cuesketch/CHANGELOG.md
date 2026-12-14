@@ -1,5 +1,20 @@
 # Changelog
 
+## Report a bug
+
+- A **Report a bug** button sits in the top bar (bug icon; icon-only on phones). It opens a short form: what kind
+  (something broke, an idea, other), what happened, what you expected, and an optional email for a reply.
+- **Technical details** (app version, browser, screen, storage use, how many songs and markers are in the open
+  project, recent errors) are attached unless you untick them, and “See exactly what's included” shows all of it.
+  No audio, file names, song names or project content is ever sent.
+- Also reachable from Help, from the error message when something fails (prefilled with the error), and from the
+  crash screen.
+- Offline? The report waits on the device and sends itself when you're back online.
+- Reports go to a small server function on the same site (`/api/feedback`), are stored in a private database, and
+  ping the owner's phone through a private ntfy topic (the ping carries the message only, never the reply email).
+  Limited to 8 reports an hour from one network; a hidden spam trap drops bots.
+- The owner reads and closes reports at `/#inbox`, which needs the owner's inbox key.
+
 ## New icon
 
 - Simpler icon that shows what CueSketch is now: a song's sections on a timeline (blue, teal, pink), the intensity

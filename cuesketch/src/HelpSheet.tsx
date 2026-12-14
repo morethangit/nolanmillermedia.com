@@ -24,7 +24,7 @@ const KEYS: [string, string][] = [
 ];
 
 /** Shortcuts and a short how-to. */
-export function HelpSheet(props: { open: boolean; onClose: () => void }) {
+export function HelpSheet(props: { open: boolean; onClose: () => void; onReport: () => void }) {
   return (
     <Sheet open={props.open} onClose={props.onClose} title="Shortcuts and help">
       <ol className="howto">
@@ -58,6 +58,11 @@ export function HelpSheet(props: { open: boolean; onClose: () => void }) {
           ))}
         </tbody>
       </table>
+      <p className="row">
+        <button className="btn report-btn" onClick={props.onReport}>
+          Report a bug or suggest an idea
+        </button>
+      </p>
       <p className="note">On a phone: tap a section, marker or palette stretch to edit it, tap a stem lane to turn it on or off, tap a marker row to mark on it, drag to scroll, pinch to zoom, long-press to select a range.</p>
     </Sheet>
   );

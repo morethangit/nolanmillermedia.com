@@ -12,6 +12,8 @@ import { DeviceSheet } from './DeviceSheet';
 import { Inspector } from './Inspector';
 import { InstallSheet } from './InstallSheet';
 import { Library } from './Library';
+import { ReportSheet } from './feedback/ReportSheet';
+import { Inbox } from './feedback/Inbox';
 import { TapTempoSheet } from './TapTempoSheet';
 import { PaletteSheet } from './palette/PaletteSheet';
 import { LayersSheet } from './LayersSheet';
@@ -23,7 +25,7 @@ import { Timeline } from './timeline/Timeline';
 import { Toolbar } from './Toolbar';
 
 const STAGE_TEXT = { reading: 'Opening', decoding: 'Decoding audio', waveform: 'Drawing waveform', saving: 'Saving' } as const;
-type SheetName = 'install' | 'device' | 'library' | 'backup' | 'calibrate' | 'tap' | 'palettes' | 'layers' | 'songs' | 'export' | 'stems' | 'help' | null;
+type SheetName = 'report' | 'install' | 'device' | 'library' | 'backup' | 'calibrate' | 'tap' | 'palettes' | 'layers' | 'songs' | 'export' | 'stems' | 'help' | null;
 
 export function App() {
   const d = useDevice();
@@ -41,6 +43,17 @@ export function App() {
   const lastBackupAt = useStore((s) => s.lastBackupAt);
   const libraryCount = useStore((s) => s.library.filter((r) => !r.trashedAt).length);
   const [sheet, setSheet] = useState<SheetName>(null);
+  const [reportPrefill, setReportPrefill] = useState<string | undefined>(undefined);
+  const report = (prefill?: string) => {
+    setReportPrefill(prefill);
+    setSheet('report');
+  };
+  const [inbox, setInbox] = useState(() => location.hash === '#inbox');
+  useEffect(() => {
+    const on = () => setInbox(location.hash === '#inbox');
+    addEventListener('hashchange', on);
+    return () => removeEventListener('hashchange', on);
+  }, []);
   const [paletteEdit, setPaletteEdit] = useState<string | null>(null);
   const [backupId, setBackupId] = useState<string | undefined>();
   const [dragging, setDragging] = useState(false);
@@ -293,6 +306,10 @@ export function App() {
           </nav>
         )}
         <nav className="actions">
+          <button className="btn report-btn" onClick={() => report()} aria-label="Report a bug" title="Report a bug or suggest an idea">
+            <Icon name="bug" size={18} />
+            <span className="lbl">Report a bug</span>
+          </button>
           {project && (
             <button
               className={`btn save-btn ${unsaved ? 'unsaved' : ''}`}
@@ -509,6 +526,16 @@ export function App() {
       {error && (
         <div className="toast error" role="alert">
           {error}
+          <button
+            className="btn small"
+            onClick={() => {
+              const e = error;
+              st.dismissError();
+              report(`I got this error: “${e}”\n\nWhat I was doing: `);
+            }}
+          >
+            Report
+          </button>
           <button className="btn small" onClick={st.dismissError}>
             OK
           </button>
@@ -535,7 +562,16 @@ export function App() {
       <DeviceSheet open={sheet === 'device'} onClose={close} onCalibrate={() => setSheet('calibrate')} />
       <ExportView open={sheet === 'export'} onClose={close} />
       <MixerSheet open={sheet === 'stems'} onClose={close} />
-      <HelpSheet open={sheet === 'help'} onClose={close} />
+      <HelpSheet open={sheet === 'help'} onClose={close} onReport={() => report()} />
+      <ReportSheet open={sheet === 'report'} onClose={close} prefill={reportPrefill} />
+      {inbox && (
+        <Inbox
+          onClose={() => {
+            history.replaceState(null, '', location.pathname + location.search);
+            setInbox(false);
+          }}
+        />
+      )}
       <Library open={sheet === 'library'} onClose={close} onBackup={(id) => openBackup(id)} onSave={(how) => void doSave(how).then((r) => r === 'saved' && close())} />
       <BackupSheet open={sheet === 'backup'} projectId={backupId} onClose={close} />
       <CalibrateSheet open={sheet === 'calibrate'} onClose={close} />
