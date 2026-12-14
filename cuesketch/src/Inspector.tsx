@@ -1,4 +1,6 @@
 import { IntensityPanel } from './review/IntensityGraph';
+import { GettingStarted } from './GettingStarted';
+import { Icon } from './icons';
 import { useMemo } from 'react';
 import { formatTime } from './audio/clock';
 import { copyToRepeats, linkSection, mergeWithNext, repeatsOf, rootOf, sectionAt, setLabel, setLook, updateMarker, updateSection } from './model/ops';
@@ -8,7 +10,7 @@ import { MARKER_KINDS, SECTION_LABELS, type Marker, type Project, type Section }
 import { AnalysisPanel } from './AnalysisPanel';
 import { needsBackup, useStore } from './store';
 
-export function Inspector(props: { onBackup: () => void; onTapTempo: () => void; onPalettes: (editId?: string) => void }) {
+export function Inspector(props: { onBackup: () => void; onTapTempo: () => void; onPalettes: (editId?: string) => void; onHelp: () => void }) {
   const project = useStore((s) => s.project)!;
   const selected = useStore((s) => s.selected);
   const sec = selected?.kind === 'section' ? project.sections.find((s) => s.id === selected.id) : undefined;
@@ -16,6 +18,7 @@ export function Inspector(props: { onBackup: () => void; onTapTempo: () => void;
   return (
     <aside className="inspector" aria-label="Inspector">
       <IntensityPanel />
+      {!sec && !mk && <GettingStarted project={project} onHelp={props.onHelp} />}
       {sec ? <SectionPanel project={project} s={sec} onPalettes={props.onPalettes} /> : mk ? <MarkerPanel project={project} m={mk} onPalettes={props.onPalettes} /> : <SongPanel project={project} onBackup={props.onBackup} onTapTempo={props.onTapTempo} />}
     </aside>
   );
@@ -30,8 +33,8 @@ function Head(props: { title: string; sub?: string; color?: string }) {
         <h2>{props.title}</h2>
         {props.sub && <div className="muted small">{props.sub}</div>}
       </div>
-      <button className="btn ghost" onClick={() => select(null)} aria-label="Close inspector">
-        ✕
+      <button className="btn ghost icon-btn" onClick={() => select(null)} aria-label="Close inspector">
+        <Icon name="close" size={18} />
       </button>
     </header>
   );

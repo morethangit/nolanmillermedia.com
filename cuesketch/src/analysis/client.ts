@@ -36,3 +36,22 @@ export function runAnalysis(buffer: AudioBuffer, beatsPerBar: number, onProgress
     },
   };
 }
+
+/** Energy and onsets for one stem, in a worker. */
+export function analyzeStem(buffer: AudioBuffer): Promise<import('./stems.worker').StemResult> {
+  const worker = new Worker(new URL('./stems.worker.ts', import.meta.url), { type: 'module' });
+  const chans = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
+  const { data, sampleRate } = mixdown(chans, buffer.sampleRate);
+  return new Promise((res, rej) => {
+    worker.onmessage = (e: MessageEvent<{ ok: boolean; result?: import('./stems.worker').StemResult; error?: string }>) => {
+      worker.terminate();
+      if (e.data.ok) res(e.data.result!);
+      else rej(new Error(e.data.error));
+    };
+    worker.onerror = (e) => {
+      worker.terminate();
+      rej(new Error(e.message || 'Stem analysis failed'));
+    };
+    worker.postMessage({ x: data, sr: sampleRate }, [data.buffer]);
+  });
+}

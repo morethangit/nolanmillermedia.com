@@ -42,9 +42,11 @@ export function slug(s: string): string {
 /** Bundle bytes for a project: its JSON plus every song's audio and peaks. */
 export async function bundleBytes(p: ProjectDoc): Promise<Uint8Array> {
   const files: Record<string, Uint8Array> = {};
+  const mixes = new Set(p.songs.map((s) => s.audio.mix?.sha256));
   for (const asset of projectAssets(p)) {
     if (files[audioPath(asset).join('/')]) continue;
     const a = await readFile(audioPath(asset));
+    if (!a && !mixes.has(asset.sha256)) continue; // a missing stem: back up the rest
     if (!a) throw new Error(`The audio “${asset.name}” is missing from this device, so it can't go in the backup. Export the plan only, or re-link the audio first.`);
     files[audioPath(asset).join('/')] = new Uint8Array(await a.arrayBuffer());
     const pk = await readFile(peaksPath(asset.sha256));

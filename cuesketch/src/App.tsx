@@ -1,7 +1,10 @@
 import { ExportView } from './export/ExportView';
+import { MixerSheet } from './MixerSheet';
+import { HelpSheet } from './HelpSheet';
+import { Icon } from './icons';
+import { looksLikeStems } from './audio/stems';
 import { useEffect, useRef, useState } from 'react';
 import { engine } from './audio/AudioEngine';
-import { formatTime } from './audio/clock';
 import { BackupSheet } from './BackupSheet';
 import { CalibrateSheet } from './CalibrateSheet';
 import { applyUpdate, useDevice } from './device';
@@ -20,7 +23,7 @@ import { Timeline } from './timeline/Timeline';
 import { Toolbar } from './Toolbar';
 
 const STAGE_TEXT = { reading: 'Opening', decoding: 'Decoding audio', waveform: 'Drawing waveform', saving: 'Saving' } as const;
-type SheetName = 'install' | 'device' | 'library' | 'backup' | 'calibrate' | 'tap' | 'palettes' | 'layers' | 'songs' | 'export' | null;
+type SheetName = 'install' | 'device' | 'library' | 'backup' | 'calibrate' | 'tap' | 'palettes' | 'layers' | 'songs' | 'export' | 'stems' | 'help' | null;
 
 export function App() {
   const d = useDevice();
@@ -43,6 +46,7 @@ export function App() {
   const [dragging, setDragging] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const relinkRef = useRef<HTMLInputElement>(null);
+  const stemsRef = useRef<HTMLInputElement>(null);
   const close = () => setSheet(null);
   const openPicker = () => fileRef.current?.click();
   const openBackup = (id?: string) => {
@@ -65,6 +69,8 @@ export function App() {
     return m ? m.label || s.project?.layers.find((l) => l.id === m.layerId)?.name || 'Effect' : '';
   });
   const fileLink = useStore((s) => s.fileLink);
+  const nStems = useStore((s) => s.project?.audio.stems.length ?? 0);
+  const stemsBusy = useStore((s) => !!s.stemsBusy);
   const unsaved = !!updatedAt && (!lastBackupAt || updatedAt > lastBackupAt);
 
   // ⌘S / Ctrl+S saves (even while typing in a field); ⇧⌘S is Save as.
@@ -119,6 +125,12 @@ export function App() {
       if (!audio.length) return;
       const s = useStore.getState();
       const n = audio.length;
+      if (looksLikeStems(audio.map((x) => x.name))) {
+        if (s.project?.audio.mix && confirm(`These look like stems. Add them as stems of “${s.project.title}”?\n\nOK adds them to this song. Cancel offers other options.`))
+          return void s.addStems(audio);
+        if (confirm(`Make one song from these ${n} stems?\n\nOK makes one song with a mix of them. Cancel imports each file as its own song.`))
+          return void s.importStems(audio, !!s.doc && confirm(`Add the new song to “${s.doc.title}”?\n\nOK adds it to this project. Cancel starts a new project.`));
+      }
       if (s.doc && confirm(`Add ${n > 1 ? `these ${n} songs` : `“${audio[0]!.name}”`} to “${s.doc.title}”?\n\nOK adds to this project. Cancel starts a new project.`))
         void s.addSongs(audio);
       else if (n > 1) void (async () => {
@@ -157,6 +169,11 @@ export function App() {
       if (mod && e.key.toLowerCase() === 'y') {
         e.preventDefault();
         s.redo();
+        return;
+      }
+      if (e.key === '?' && !mod) {
+        e.preventDefault();
+        setSheet('help');
         return;
       }
       if (mod || e.altKey || !s.song) return;
@@ -240,6 +257,32 @@ export function App() {
           )}
         </div>
         <Readout />
+        {project && song && (
+          <nav className="song-tools" aria-label="Song tools">
+            <button className="btn tool" onClick={() => setSheet('stems')} aria-label={nStems ? `Stems (${nStems})` : 'Stems'} title="Stems: mute, solo, suggest hits, separate">
+              <Icon name="stems" />
+              <span className="lbl">Stems</span>
+              {nStems > 0 && <span className="count">{nStems}</span>}
+              {stemsBusy && <span className="spinner tiny" aria-hidden />}
+            </button>
+            <button
+              className="btn tool"
+              onClick={() => {
+                setPaletteEdit(null);
+                setSheet('palettes');
+              }}
+              aria-label="Palettes"
+              title="Palettes (1–9 apply the song's palettes)"
+            >
+              <Icon name="palette" />
+              <span className="lbl">Palettes</span>
+            </button>
+            <button className="btn tool" onClick={() => setSheet('export')} aria-label="Export" title="Cue sheets, CSV, MIDI and more for programming (⌘P)">
+              <Icon name="export" />
+              <span className="lbl">Export</span>
+            </button>
+          </nav>
+        )}
         <nav className="actions">
           {project && (
             <button
@@ -255,7 +298,7 @@ export function App() {
           )}
           {!d.standalone && (
             <button className="btn install-btn" onClick={() => setSheet('install')} aria-label="Install">
-              <span aria-hidden className="ico">⤓</span>
+              <span aria-hidden className="ico"><Icon name="install" size={18} /></span>
               <span className="lbl">Install</span>
             </button>
           )}
@@ -271,20 +314,19 @@ export function App() {
             <div className="main-col">
               <Timeline />
               <Toolbar
+                onHelp={() => setSheet('help')}
+                onStems={() => setSheet('stems')}
                 onPalettes={() => {
                   setPaletteEdit(null);
                   setSheet('palettes');
                 }}
                 onExport={() => setSheet('export')}
               />
-              <p className="muted small meta">
-                {formatTime(song.asset.durationSec, 0)} · {(song.asset.sampleRate / 1000).toFixed(1)} kHz ·{' '}
-                <span data-testid="peaks-from">waveform {song.peaksFrom === 'cache' ? 'from cache' : 'computed'}</span>
-              </p>
             </div>
             <Inspector
             onBackup={() => void doSave()}
             onTapTempo={() => setSheet('tap')}
+            onHelp={() => setSheet('help')}
             onPalettes={(id) => {
               setPaletteEdit(id ?? null);
               setSheet('palettes');
@@ -307,10 +349,23 @@ export function App() {
         {!project && !loading && (
           <section className="empty">
             <h1>One song in, one lighting idea map out.</h1>
-            <p>
-              Import a song, split it into sections, tap markers on the hits, and give each part a look. Everything stays
-              on this device.
-            </p>
+            <ol className="steps" aria-label="How it works">
+              <li>
+                <span className="n">1</span>
+                <strong>Import</strong>
+                <span className="muted small">a song or its stems; tempo and sections are detected</span>
+              </li>
+              <li>
+                <span className="n">2</span>
+                <strong>Sketch</strong>
+                <span className="muted small">split sections, tap markers on the hits, give each part a look</span>
+              </li>
+              <li>
+                <span className="n">3</span>
+                <strong>Program</strong>
+                <span className="muted small">print cue sheets and executor lists for the desk</span>
+              </li>
+            </ol>
             <button className="btn primary big" onClick={openPicker}>
               Import a song
             </button>
@@ -321,7 +376,12 @@ export function App() {
                 </button>
               </p>
             )}
-            <p className="muted small">MP3, WAV, AIFF, M4A/AAC or FLAC · or drop a file anywhere</p>
+            <p>
+              <button className="btn ghost" onClick={() => stemsRef.current?.click()}>
+                Start from stems…
+              </button>
+            </p>
+            <p className="muted small">MP3, WAV, AIFF, M4A/AAC or FLAC · or drop files anywhere · nothing is uploaded</p>
           </section>
         )}
         {loading && (
@@ -337,7 +397,7 @@ export function App() {
 
       <footer className="transport" aria-label="Transport">
         <button className="btn round" disabled={!song} onClick={() => st.jumpMarker(-1)} aria-label="Previous marker" title="Previous marker ([)">
-          ⏮
+          <Icon name="prev" />
         </button>
         <button
           className="btn round play"
@@ -345,13 +405,14 @@ export function App() {
           onClick={() => void st.togglePlay()}
           aria-label={playing ? 'Pause' : 'Play'}
         >
-          {playing ? '❚❚' : '▶'}
+          <Icon name={playing ? 'pause' : 'play'} size={26} />
         </button>
         <button className="btn round" disabled={!song} onClick={() => st.jumpMarker(1)} aria-label="Next marker" title="Next marker (])">
-          ⏭
+          <Icon name="next" />
         </button>
         <button className="btn split" disabled={!song} onClick={st.splitAtPlayhead} aria-label="Split section at playhead" title="Split (S)">
-          Split
+          <Icon name="split" size={18} />
+          <span className="lbl">Split</span>
         </button>
         <button
           className="btn layer-btn"
@@ -415,9 +476,23 @@ export function App() {
         }}
       />
 
+      <input
+        ref={stemsRef}
+        type="file"
+        accept={AUDIO_ACCEPT}
+        multiple
+        hidden
+        data-testid="import-stems-input"
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])];
+          e.target.value = '';
+          if (files.length) void st.importStems(files);
+        }}
+      />
+
       {dragging && (
         <div className="dropzone" aria-hidden>
-          Drop a song or a backup
+          Drop a song, stems or a backup
         </div>
       )}
 
@@ -449,6 +524,8 @@ export function App() {
       <InstallSheet open={sheet === 'install'} onClose={close} />
       <DeviceSheet open={sheet === 'device'} onClose={close} onCalibrate={() => setSheet('calibrate')} />
       <ExportView open={sheet === 'export'} onClose={close} />
+      <MixerSheet open={sheet === 'stems'} onClose={close} />
+      <HelpSheet open={sheet === 'help'} onClose={close} />
       <Library open={sheet === 'library'} onClose={close} onBackup={(id) => openBackup(id)} onSave={(how) => void doSave(how).then((r) => r === 'saved' && close())} />
       <BackupSheet open={sheet === 'backup'} projectId={backupId} onClose={close} />
       <CalibrateSheet open={sheet === 'calibrate'} onClose={close} />

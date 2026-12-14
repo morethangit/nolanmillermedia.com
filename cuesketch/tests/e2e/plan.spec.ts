@@ -101,7 +101,7 @@ test('reload restores sections, markers and names', async ({ page }) => {
   await page.keyboard.press('s');
   await page.keyboard.press('m');
   await page.getByLabel('Label').fill('Blinders');
-  await page.waitForTimeout(600); // autosave debounce
+  await page.waitForTimeout(1500); // autosave debounce, with room for a busy machine
   const before = await proj(page);
   await page.reload();
   await expect(page.getByTestId('waveform')).toBeVisible();

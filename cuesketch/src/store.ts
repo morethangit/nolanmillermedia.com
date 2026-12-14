@@ -1,9 +1,10 @@
 import { create } from 'zustand';
-import { engine } from './audio/AudioEngine';
+import { engine, type BackendKind, type TrackSource } from './audio/AudioEngine';
+import { DEFAULT_MIX_CHANNEL, STEM_COLORS, StemSum, commonTitle, guessKind, mixerGains, stemLabel } from './audio/stems';
 import type { LoopRange } from './audio/clock';
 import { computePeaks, decodePeaks, encodePeaks, type Peaks } from './audio/peaks';
 import { setInflight, takeInflight } from './crash';
-import { runAnalysis, type AnalysisJob } from './analysis/client';
+import { analyzeStem, runAnalysis, type AnalysisJob } from './analysis/client';
 import type { AnalysisResult } from './analysis/analyze';
 import {
   beatsPerBar, downbeatsFrom, nearestBeat, parseAllin1, retempo, shiftGrid, snapTime, suggestionSections, uniformGrid,
@@ -13,14 +14,16 @@ import {
   acceptAll, addMarker, deleteMarker, deleteSection, ensurePalette, nextMarker, prevMarker, sectionAt, setLook, splitAt, updateLayer, updateMarker, visibleMarkers,
 } from './model/ops';
 import { mergeView, newProjectDoc, newSong, projectAssets, uid, viewOf } from './model/project';
-import type { Analysis, MarkerKind, Palette, Project, ProjectDoc } from './model/types';
+import type { Analysis, Channel, MarkerKind, Palette, Project, ProjectDoc, Stem, StemKind } from './model/types';
 import { audioPath, extOf, peaksPath, readFile, sha256, writeFile, type AssetRef } from './storage/assets';
 import { exportBundle, exportPlan, importProjectFile } from './storage/bundle';
 import * as files from './storage/files';
 import { collectAudio, deleteProject, docOf, getMeta, getProject, listProjects, markBackedUp, saveProject, setMeta, type ProjectRow } from './storage/db';
 import { clampView, fitView, follow as followView, zoomAt, type View } from './timeline/view';
 
-export type Song = { asset: AssetRef; peaks: Peaks; peaksFrom: 'cache' | 'computed' };
+export type Song = { asset: AssetRef; peaks: Peaks; peaksFrom: 'cache' | 'computed'; stemPeaks?: Record<string, Peaks> };
+export type EngineChoice = 'auto' | BackendKind;
+const ENGINE_KEY = 'cuesketch.engine';
 export type LoadStage = 'reading' | 'decoding' | 'waveform' | 'saving';
 export type Selected = { kind: 'section' | 'marker'; id: string } | null;
 
@@ -67,6 +70,15 @@ type State = {
   openSpan: string | null;
   /** Palettes saved across projects (Dexie meta 'paletteLibrary'). */
   paletteLibrary: Palette[];
+  /** Stems being read or added: what's happening, for a progress line. */
+  stemsBusy: string | null;
+  /** Stem files this device doesn't have, for the open song. */
+  stemsMissing: number;
+  /** Playback engine setting, and which one is in use. */
+  engineChoice: EngineChoice;
+  engineKind: BackendKind;
+  /** Stem lanes shown in the timeline. */
+  showStems: boolean;
 };
 
 type Actions = {
@@ -129,6 +141,22 @@ type Actions = {
   mark(at?: number, kind?: MarkerKind): void;
   jumpMarker(dir: 1 | -1): void;
   loopRange(start: number, end: number): void;
+  /** Add stem files to the open song (or start a song from them, with a mix made from the stems). */
+  addStems(files: File[], source?: Stem['source']): Promise<void>;
+  /** The decoded mix of the open song (for separation). */
+  mixBuffer(): AudioBuffer | null;
+  /** Start a new song from stems only; `asNewSong` adds it to the open project instead of a new project. */
+  importStems(files: File[], asNewSong?: boolean): Promise<void>;
+  removeStem(id: string): void;
+  /** Mixer changes: saved with the song, but not undo steps. */
+  setStem(id: string, patch: Partial<Pick<Stem, 'gainDb' | 'muted' | 'solo' | 'kind' | 'label' | 'color'>>): void;
+  setMixChannel(patch: Partial<Channel>): void;
+  /** Solo the stems of these kinds (a "listen for" preset); null clears every solo. */
+  listenFor(kinds: StemKind[] | null): void;
+  /** Add markers at a stem's onsets (whole song, or the A–B selection) on a layer named after it. Returns how many. */
+  suggestHits(stemId: string, times: number[]): number;
+  setEngineChoice(c: EngineChoice): void;
+  setShowStems(on: boolean): void;
   deleteSelected(): void;
   setLatency(ms: number): void;
 
@@ -259,6 +287,7 @@ export const useStore = create<State & Actions>()((set, get) => {
     currentBuffer = buffer;
     if (buffer) engine.load(buffer);
     else engine.unload();
+    stemSeq++; // drop any stem loading for the previous song
     engine.setRate(get().rate);
     const d = buffer?.duration ?? project.audio.mix?.durationSec ?? 0;
     set({
@@ -285,6 +314,141 @@ export const useStore = create<State & Actions>()((set, get) => {
     if (doc.id !== get().fileLinkFor) void get().refreshFiles();
     void setMeta('lastProjectId', project.id);
     if (buffer && !project.analysis) setTimeout(() => get().analyze(true), 50);
+    set({ engineKind: 'buffer', stemsMissing: 0, stemsBusy: null });
+    if (buffer && project.audio.stems.length) void loadStems(project);
+  }
+
+  // ── Stems ─────────────────────────────────────────────────────────────
+  const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  /** Buffer backend unless told otherwise, or on iPhone/iPad with stems, or when decoding them all would be huge. */
+  function backendFor(p: Project): BackendKind {
+    const c = get().engineChoice;
+    if (c !== 'auto') return c;
+    if (!p.audio.stems.length) return 'buffer';
+    const bytes = [p.audio.mix, ...p.audio.stems.map((s) => s.asset)].reduce((n, a) => n + (a ? a.durationSec * a.sampleRate * 2 * 4 : 0), 0);
+    return isIOS() || bytes > 900e6 ? 'media' : 'buffer';
+  }
+
+  async function cachedPeaks(a: AssetRef): Promise<Peaks | null> {
+    const pk = decodePeaks((await (await readFile(peaksPath(a.sha256)))?.arrayBuffer()) ?? new ArrayBuffer(0));
+    return pk && pk.sampleRate === a.sampleRate ? pk : null;
+  }
+  function peaksOf(a: AssetRef, buffer: AudioBuffer): Peaks {
+    const pk = computePeaks(Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i)), buffer.sampleRate);
+    void writeFile(peaksPath(a.sha256), encodePeaks(pk), true).catch(() => {});
+    return pk;
+  }
+
+  let stemSeq = 0;
+  /** After the mix is up: read the song's stems and play them together with it. */
+  async function loadStems(p: Project) {
+    const seq = ++stemSeq;
+    const kind = backendFor(p);
+    set({ stemsBusy: 'Loading stems…' });
+    try {
+      const tracks: TrackSource[] = [];
+      const peaks: Record<string, Peaks> = {};
+      let missing = 0;
+      const mix = p.audio.mix;
+      if (mix) {
+        if (kind === 'buffer' && currentBuffer) tracks.push({ id: 'mix', buffer: currentBuffer, duration: currentBuffer.duration });
+        else {
+          const f = await readFile(audioPath(mix));
+          if (f) tracks.push({ id: 'mix', file: f, duration: mix.durationSec });
+        }
+      }
+      for (const st of p.audio.stems) {
+        const f = await readFile(audioPath(st.asset));
+        if (seq !== stemSeq) return;
+        if (!f) {
+          missing++;
+          continue;
+        }
+        let pk = await cachedPeaks(st.asset);
+        let buf: AudioBuffer | undefined;
+        if (kind === 'buffer' || !pk) buf = await engine.decode(await f.arrayBuffer());
+        if (seq !== stemSeq) return;
+        if (!pk && buf) pk = peaksOf(st.asset, buf);
+        if (pk) peaks[st.id] = pk;
+        tracks.push(kind === 'buffer' ? { id: st.id, buffer: buf!, duration: buf!.duration } : { id: st.id, file: f, duration: st.asset.durationSec });
+      }
+      if (seq !== stemSeq || get().project?.songId !== p.songId) return;
+      const at = engine.time;
+      const wasPlaying = engine.playing;
+      engine.loadTracks(tracks, kind);
+      engine.setRate(get().rate);
+      const { selection, loopOn } = get();
+      if (loopOn && selection) engine.setLoop(selection);
+      engine.seek(at);
+      engine.setGains(mixerGains(get().project!.audio));
+      const song = get().song;
+      set({ song: song ? { ...song, stemPeaks: peaks } : song, engineKind: kind, stemsMissing: missing, playing: false });
+      if (wasPlaying) void engine.play();
+    } catch (e) {
+      set({ error: `Couldn't load the stems: ${msg(e)}` });
+    } finally {
+      if (seq === stemSeq) set({ stemsBusy: null });
+    }
+  }
+
+  /** Re-apply the mixer, and reload the stems if undo/redo changed which there are. */
+  function afterAudioChange(before: Project, after: Project) {
+    engine.setGains(mixerGains(after.audio));
+    const ids = (p: Project) => p.audio.stems.map((s) => s.id).join();
+    if (ids(before) !== ids(after)) void loadStems(after);
+  }
+
+  function mutateAudio(f: (a: Project['audio']) => Project['audio']) {
+    const p = get().project;
+    if (!p) return;
+    const project = { ...p, audio: f(p.audio), updatedAt: new Date().toISOString() };
+    set({ project, doc: mergeView(get().doc!, project) });
+    scheduleSave();
+    engine.setGains(mixerGains(project.audio));
+  }
+
+  /** Save, decode and analyse one stem file. Warns (in `warn`) if it doesn't line up with `ref`. */
+  async function readStem(file: File, title: string, ref: AssetRef | undefined, warn: string[], source: Stem['source'] = 'upload'): Promise<{ stem: Stem; buffer: AudioBuffer }> {
+    const bytes = await file.arrayBuffer();
+    const hash = await sha256(bytes);
+    const ext = extOf(file.name);
+    const saving = writeFile(audioPath({ sha256: hash, name: file.name }), file);
+    let buffer: AudioBuffer;
+    try {
+      buffer = await engine.decode(bytes);
+    } catch {
+      throw new Error(`This browser couldn't decode “${file.name}”. Try WAV, MP3 or M4A/AAC.`);
+    }
+    const asset: AssetRef = {
+      sha256: hash,
+      name: file.name,
+      mime: file.type || MIME[ext] || 'application/octet-stream',
+      durationSec: buffer.duration,
+      sampleRate: buffer.sampleRate,
+      bytes: file.size,
+    };
+    if (ref && Math.abs(ref.durationSec - buffer.duration) > 0.05)
+      warn.push(`“${file.name}” is ${(buffer.duration - ref.durationSec).toFixed(2)} s ${buffer.duration > ref.durationSec ? 'longer' : 'shorter'} than the song: check it starts at the same point.`);
+    if (ref && ref.sampleRate !== buffer.sampleRate) warn.push(`“${file.name}” is ${buffer.sampleRate / 1000} kHz; the song is ${ref.sampleRate / 1000} kHz.`);
+    peaksOf(asset, buffer);
+    const analysis = await analyzeStem(buffer).catch(() => undefined);
+    await saving;
+    const kind = guessKind(file.name);
+    return {
+      stem: {
+        id: uid(),
+        kind,
+        label: stemLabel(file.name, title),
+        asset,
+        gainDb: 0,
+        muted: false,
+        solo: false,
+        color: STEM_COLORS[kind],
+        source,
+        ...(analysis ? { analysis } : {}),
+      },
+      buffer,
+    };
   }
 
   /** Open one song of a project: load its audio (if this device has it) and show it. */
@@ -361,6 +525,14 @@ export const useStore = create<State & Actions>()((set, get) => {
     following: true,
     analyzing: null,
     paletteLibrary: [],
+    stemsBusy: null,
+    stemsMissing: 0,
+    engineChoice: ((): EngineChoice => {
+      const v = localStorage.getItem(ENGINE_KEY);
+      return v === 'buffer' || v === 'media' ? v : 'auto';
+    })(),
+    engineKind: 'buffer',
+    showStems: localStorage.getItem('cuesketch.showStems') !== 'off',
     fileLink: null,
     fileLinkFor: null,
     recentFiles: [],
@@ -878,6 +1050,7 @@ export const useStore = create<State & Actions>()((set, get) => {
       coalesceKey = null;
       set({ project: prev, doc: mergeView(get().doc!, prev), past: past.slice(0, -1), future: [project, ...future], selected: keepSel(prev, get().selected) });
       scheduleSave();
+      afterAudioChange(project, prev);
     },
 
     redo() {
@@ -887,6 +1060,7 @@ export const useStore = create<State & Actions>()((set, get) => {
       coalesceKey = null;
       set({ project: next, doc: mergeView(get().doc!, next), past: [...past, project], future: future.slice(1), selected: keepSel(next, get().selected) });
       scheduleSave();
+      afterAudioChange(project, next);
     },
 
     select(sel) {
@@ -946,6 +1120,145 @@ export const useStore = create<State & Actions>()((set, get) => {
         get().seek(m.time);
         set({ selected: { kind: 'marker', id: m.id } });
       }
+    },
+
+    mixBuffer() {
+      return currentBuffer;
+    },
+
+    async addStems(fileList, source = 'upload') {
+      if (!fileList.length) return;
+      const p0 = get().project;
+      if (!p0 || !p0.audio.mix) return get().importStems(fileList);
+      await flush();
+      const added: Stem[] = [];
+      const warn: string[] = [];
+      for (const [i, file] of fileList.entries()) {
+        set({ stemsBusy: `Adding stems: ${file.name} (${i + 1} of ${fileList.length})` });
+        try {
+          added.push((await readStem(file, p0.title, source === 'in-app' ? undefined : p0.audio.mix, warn, source)).stem);
+        } catch (e) {
+          warn.push(msg(e));
+        }
+      }
+      set({ stemsBusy: null });
+      if (!added.length) return void set({ error: warn.join(' ') || 'No stems added.' });
+      if (get().project?.songId !== p0.songId) return;
+      get().edit((p) => ({ ...p, audio: { ...p.audio, stems: [...p.audio.stems, ...added], mixChannel: p.audio.mixChannel ?? { ...DEFAULT_MIX_CHANNEL, muted: true } } }));
+      await flush();
+      set({ notice: `Added ${added.length} stem${added.length > 1 ? 's' : ''}. The full mix is muted while stems play; turn it back on in the mixer.${warn.length ? ' ' + warn.join(' ') : ''}` });
+      await loadStems(get().project!);
+    },
+
+    async importStems(fileList, asNewSong) {
+      if (!fileList.length) return;
+      await flush();
+      const title = commonTitle(fileList.map((f) => f.name));
+      const stems: Stem[] = [];
+      const warn: string[] = [];
+      let sum: StemSum | null = null;
+      let ref: AssetRef | undefined;
+      for (const [i, file] of fileList.entries()) {
+        set({ stemsBusy: `Reading stems: ${file.name} (${i + 1} of ${fileList.length})`, error: null });
+        try {
+          const r = await readStem(file, title, ref, warn);
+          // The first stem sets the length and sample rate of the mix made from them.
+          ref ??= r.stem.asset;
+          sum ??= new StemSum(r.buffer.sampleRate, r.buffer.duration);
+          if (r.buffer.sampleRate === sum.sampleRate) sum.add(Array.from({ length: r.buffer.numberOfChannels }, (_, c) => r.buffer.getChannelData(c)));
+          stems.push(r.stem);
+        } catch (e) {
+          warn.push(msg(e));
+        }
+      }
+      if (!sum || !stems.length) return void set({ stemsBusy: null, error: warn.join(' ') || 'No stems added.' });
+      set({ stemsBusy: 'Making a mix from the stems…' });
+      await nextFrame();
+      const mixFile = new File([sum.toWav()], `${title} (mix of stems).wav`, { type: 'audio/wav' });
+      sum = null;
+      try {
+        const { asset, buffer, song } = await loadAudio(mixFile, true);
+        const sd = newSong(asset, title);
+        sd.audio = { mix: asset, stems, mixFromStems: true, mixChannel: { ...DEFAULT_MIX_CHANNEL, muted: true } };
+        let doc: ProjectDoc;
+        const cur = get().doc;
+        if (asNewSong && cur) doc = { ...cur, songs: [...cur.songs, sd], updatedAt: new Date().toISOString() };
+        else {
+          doc = newProjectDoc(undefined, title);
+          doc = { ...doc, songs: [sd], currentSongId: sd.id };
+        }
+        await saveProject(doc);
+        attach(doc, sd.id, buffer, song, asNewSong ? get().lastBackupAt : null);
+        void get().refreshLibrary();
+        set({ notice: `Made “${title}” from ${stems.length} stems, with a mix of them for the waveform and analysis.${warn.length ? ' ' + warn.join(' ') : ''}` });
+      } catch (e) {
+        set({ loading: null, error: msg(e) });
+      } finally {
+        set({ stemsBusy: null });
+      }
+    },
+
+    removeStem(id) {
+      const p = get().project;
+      if (!p) return;
+      get().edit((q) => {
+        const stems = q.audio.stems.filter((s) => s.id !== id);
+        return { ...q, audio: { ...q.audio, stems, ...(stems.length ? {} : { mixChannel: { ...DEFAULT_MIX_CHANNEL } }) } };
+      });
+      void loadStems(get().project!);
+    },
+
+    setStem(id, patch) {
+      mutateAudio((a) => ({ ...a, stems: a.stems.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
+    },
+
+    setMixChannel(patch) {
+      mutateAudio((a) => ({ ...a, mixChannel: { ...(a.mixChannel ?? { ...DEFAULT_MIX_CHANNEL, muted: a.stems.length > 0 }), ...patch } }));
+    },
+
+    listenFor(kinds) {
+      mutateAudio((a) => ({
+        ...a,
+        mixChannel: { ...(a.mixChannel ?? { ...DEFAULT_MIX_CHANNEL, muted: a.stems.length > 0 }), solo: false },
+        stems: a.stems.map((s) => ({ ...s, solo: !!kinds && kinds.includes(s.kind) })),
+      }));
+    },
+
+    suggestHits(stemId, times) {
+      const p = get().project;
+      const st = p?.audio.stems.find((s) => s.id === stemId);
+      if (!p || !st || !times.length) return 0;
+      const name = `${st.label} hits`;
+      let q = p;
+      let layer = q.layers.find((l) => l.name === name);
+      if (!layer) {
+        layer = { id: uid(), name, color: st.color, kind: 'hit' };
+        q = { ...q, layers: [...q.layers, layer] };
+      }
+      const lid = layer.id;
+      const have = q.markers.filter((m) => m.layerId === lid).map((m) => m.time);
+      let n = 0;
+      for (const t of times) {
+        if (have.some((h) => Math.abs(h - t) < 0.06)) continue;
+        const r = addMarker(q, t, 'hit', duration());
+        q = updateMarker(r.project, r.id, { layerId: lid });
+        n++;
+      }
+      q = updateLayer(q, lid, { hidden: false });
+      if (n) get().edit(() => q);
+      return n;
+    },
+
+    setEngineChoice(c) {
+      localStorage.setItem(ENGINE_KEY, c);
+      set({ engineChoice: c });
+      const p = get().project;
+      if (p?.audio.stems.length) void loadStems(p);
+    },
+
+    setShowStems(on) {
+      localStorage.setItem('cuesketch.showStems', on ? 'on' : 'off');
+      set({ showStems: on });
     },
 
     loopRange(start, end) {

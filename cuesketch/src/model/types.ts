@@ -18,7 +18,14 @@ export type Stem = {
   solo: boolean;
   color: string;
   source: 'upload' | 'in-app' | 'external';
+  analysis?: StemAnalysis;
 };
+
+/** Per-stem analysis: loudness for its lane, and onsets (with strength) for suggesting hits. */
+export type StemAnalysis = { energy: { hopSec: number; values: number[] }; onsets: number[]; strengths: number[] };
+
+/** Mixer settings for the full mix when stems are present. */
+export type Channel = { gainDb: number; muted: boolean; solo: boolean };
 
 export type Analysis = {
   engine: string;
@@ -136,7 +143,8 @@ export type SongDoc = {
   artist?: string;
   timeSignature: [number, number];
   downbeatOffset: number;
-  audio: { mix?: AssetRef; stems: Stem[] };
+  // mixFromStems: the mix was made in the app by adding the stems together (no full mix was supplied).
+  audio: { mix?: AssetRef; stems: Stem[]; mixFromStems?: boolean; mixChannel?: Channel };
   analysis?: Analysis;
   sections: Section[];
   markers: Marker[];

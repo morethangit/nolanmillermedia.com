@@ -6,6 +6,7 @@ import { sectionNames } from '../model/project';
 import type { Marker, MarkerLayer, Project } from '../model/types';
 import { LookStrip } from '../review/LookStrip';
 import { useStore } from '../store';
+import { mixerGains } from '../audio/stems';
 import { css, drawEnergy, drawGrid, drawIntensity, drawMarkers, drawRowLabel, drawRuler, drawSections, drawWave, markerColor, prepare } from './draw';
 import { clampView, timeToX, xToTime, zoomAt, type View } from './view';
 
@@ -15,6 +16,7 @@ export const MARKERS = 34; // one row of markers
 export const ROW = 24; // each row when there are marker layers
 export const ENERGY = 44; // the intensity lane, drawn over the energy curve
 const MINI = 40;
+export const STEM = 22; // each stem lane
 
 /** The marker rows: the general row (layer null), then each shown layer. */
 type Row = { layer: MarkerLayer | null; markers: Marker[] };
@@ -60,6 +62,10 @@ export function Timeline() {
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
   const markersH = rows.length === 1 ? MARKERS : rows.length * ROW;
+  const showStems = useStore((s) => s.showStems);
+  const stems = useMemo(() => (showStems && song.stemPeaks ? project.audio.stems.filter((x) => song.stemPeaks![x.id]) : []), [showStems, song.stemPeaks, project.audio.stems]);
+  const stemsH = stems.length * STEM;
+  const gains = useMemo(() => mixerGains(project.audio), [project.audio]);
 
   const boxRef = useRef<HTMLDivElement>(null);
   const miniBase = useRef<HTMLCanvasElement>(null);
@@ -83,7 +89,8 @@ export function Timeline() {
     const h = H();
     return {
       sections: { y: RULER, h: SECTIONS },
-      wave: { y: RULER + SECTIONS, h: h - RULER - SECTIONS - markersH - ENERGY },
+      wave: { y: RULER + SECTIONS, h: h - RULER - SECTIONS - markersH - ENERGY - stemsH },
+      stems: { y: h - markersH - ENERGY - stemsH, h: stemsH },
       markers: { y: h - markersH - ENERGY, h: markersH },
       energy: { y: h - ENERGY, h: ENERGY },
     };
@@ -92,7 +99,7 @@ export function Timeline() {
     const b = bands();
     if (y < RULER) return 'ruler';
     if (y < b.wave.y) return 'sections';
-    if (y < b.markers.y) return 'wave';
+    if (y < b.markers.y) return 'wave'; // stem lanes act like the waveform
     if (y < b.energy.y) return 'markers';
     return 'energy';
   };
@@ -114,13 +121,23 @@ export function Timeline() {
     const b = bands();
     const ctx = prepare(base.current!, width, h);
     drawRuler(ctx, view, width, RULER, duration);
-    drawSections(ctx, project.sections, names, view, width, b.sections, { y: b.wave.y, h: b.wave.h + markersH });
+    drawSections(ctx, project.sections, names, view, width, b.sections, { y: b.wave.y, h: b.wave.h + stemsH + markersH });
     ctx.fillStyle = css('--line');
     ctx.fillRect(0, b.wave.y + b.wave.h / 2, width, 1);
     ctx.fillRect(0, b.markers.y, width, 1);
     drawWave(ctx, song.peaks, view, width, b.wave.y + 4, b.wave.h - 8, css('--wave'));
     const a = project.analysis;
     if (a?.beats.length) drawGrid(ctx, a.beats, a.downbeats ?? [], project.downbeatOffset, view, width, b.wave);
+    stems.forEach((st, i) => {
+      const y = b.stems.y + i * STEM;
+      ctx.fillStyle = css('--line');
+      ctx.globalAlpha = 0.6;
+      ctx.fillRect(0, y, width, 1);
+      ctx.globalAlpha = gains[st.id] ? 0.9 : 0.25;
+      drawWave(ctx, song.stemPeaks![st.id]!, view, width, y + 2, STEM - 3, st.color);
+      ctx.globalAlpha = 1;
+      drawRowLabel(ctx, st.label, st.color, { y, h: STEM });
+    });
     ctx.fillStyle = css('--line');
     ctx.fillRect(0, b.energy.y, width, 1);
     if (a?.energy.values.length) drawEnergy(ctx, a.energy, view, width, b.energy);
@@ -142,7 +159,7 @@ export function Timeline() {
     if (!project.sections.length) ctx.fillText('Sections: press Split (S) at the start of each part', 8, b.sections.y + b.sections.h / 2);
     if (!project.markers.length) ctx.fillText('Markers: tap Mark (M) on hits while it plays', 8, b.markers.y + b.markers.h / 2);
     if (!project.sections.length) ctx.fillText(a?.energy.values.length ? 'Intensity: add sections, then drag here to set each one' : 'Intensity and energy', 8, b.energy.y + b.energy.h / 2);
-  }, [song, project.sections, rows, layerMap, project.analysis, project.downbeatOffset, names, view, width, theme, duration, markersH]);
+  }, [song, project.sections, rows, layerMap, project.analysis, project.downbeatOffset, names, view, width, theme, duration, markersH, stems, stemsH, gains]);
 
   useEffect(() => {
     const ctx = prepare(miniBase.current!, width, MINI);
@@ -530,7 +547,7 @@ export function Timeline() {
         <canvas ref={miniBase} />
         <canvas ref={miniTop} className="top" data-testid="minimap" onPointerDown={miniSeek} onPointerMove={miniSeek} />
       </div>
-      <div className="stage" style={markersH > MARKERS ? { height: `calc(var(--stage-h) + ${markersH - MARKERS}px)` } : undefined} aria-label="Timeline: sections, waveform, markers and intensity">
+      <div className="stage" style={markersH > MARKERS || stemsH ? { height: `calc(var(--stage-h) + ${markersH - MARKERS + stemsH}px)` } : undefined} aria-label="Timeline: sections, waveform, markers and intensity">
         <canvas ref={base} />
         <canvas
           ref={top}

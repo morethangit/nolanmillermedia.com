@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { Icon } from './icons';
 
 /** Bottom sheet on phones, centred dialog on wider screens. Built on <dialog> for focus trapping and Esc. */
 export function Sheet(props: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
@@ -43,8 +44,8 @@ export function Sheet(props: { open: boolean; onClose: () => void; title: string
       <div className="sheet-body">
         <header className="sheet-head">
           <h2>{props.title}</h2>
-          <button className="btn ghost" onClick={props.onClose} aria-label="Close">
-            ✕
+          <button className="btn ghost icon-btn" onClick={props.onClose} aria-label="Close">
+            <Icon name="close" size={18} />
           </button>
         </header>
         {props.children}

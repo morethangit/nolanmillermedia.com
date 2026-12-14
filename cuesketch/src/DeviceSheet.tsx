@@ -19,6 +19,7 @@ export function DeviceSheet(props: { open: boolean; onClose: () => void; onCalib
   const d = useDevice();
   const [theme, setTheme] = useTheme();
   const latency = useStore((x) => x.latencyMs);
+  const engineChoice = useStore((x) => x.engineChoice);
   useEffect(() => {
     if (props.open) void refreshStorage();
   }, [props.open]);
@@ -49,6 +50,26 @@ export function DeviceSheet(props: { open: boolean; onClose: () => void; onCalib
         </dd>
         <dt>Cross-origin isolated</dt>
         <dd data-testid="isolated">{d.isolated ? 'Yes' : 'No'} <span className="muted">(needed for fast in-app stem separation)</span></dd>
+        <dt>Stem playback</dt>
+        <dd>
+          <div className="seg" role="radiogroup" aria-label="Stem playback">
+            {(
+              [
+                ['auto', 'Automatic'],
+                ['buffer', 'In memory'],
+                ['media', 'Streamed'],
+              ] as const
+            ).map(([k, label]) => (
+              <button key={k} role="radio" aria-checked={engineChoice === k} className={engineChoice === k ? 'on' : ''} onClick={() => useStore.getState().setEngineChoice(k)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="muted small">
+            In memory is sample-accurate but needs about 20 MB per stem-minute. Streamed uses little memory and keeps stems within a
+            few ms. Automatic streams on iPhone and iPad, and for very long sets of stems.
+          </div>
+        </dd>
         <dt>Tap timing</dt>
         <dd>
           {latency} ms offset{' '}
