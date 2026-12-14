@@ -11,7 +11,7 @@ import {
   withDownbeats, type SnapMode, type TempoFactor,
 } from './model/grid';
 import {
-  acceptAll, addMarker, deleteMarker, deleteSection, ensurePalette, nextMarker, prevMarker, sectionAt, setLook, splitAt, updateLayer, updateMarker, visibleMarkers,
+  acceptAll, addMarker, deleteMarker, deleteSection, ensurePalette, lookRegionAt, looksOf, nextMarker, prevMarker, removeLook, sectionAt, setLookPalette, splitAt, splitLook, updateLayer, updateMarker, visibleMarkers,
 } from './model/ops';
 import { mergeView, newProjectDoc, newSong, projectAssets, uid, viewOf } from './model/project';
 import type { Analysis, Channel, MarkerKind, Palette, Project, ProjectDoc, Stem, StemKind } from './model/types';
@@ -25,7 +25,7 @@ export type Song = { asset: AssetRef; peaks: Peaks; peaksFrom: 'cache' | 'comput
 export type EngineChoice = 'auto' | BackendKind;
 const ENGINE_KEY = 'cuesketch.engine';
 export type LoadStage = 'reading' | 'decoding' | 'waveform' | 'saving';
-export type Selected = { kind: 'section' | 'marker'; id: string } | null;
+export type Selected = { kind: 'section' | 'marker' | 'look'; id: string } | null;
 
 const HISTORY_LIMIT = 300;
 const LATENCY_KEY = 'cuesketch.tapLatencyMs';
@@ -64,6 +64,10 @@ type State = {
   fileLink: { name: string; savedAt: string; folder?: string } | null;
   recentFiles: files.RecentFile[];
   saving: boolean;
+  /** Keep the project's linked file up to date automatically (only where the browser already allows writing it). */
+  autoFile: boolean;
+  /** Last automatic file save: when, or why it failed. */
+  autoFileState: { at?: string; error?: string; busy?: boolean };
   /** Marker layer that Mark / M adds to; null = the general row. */
   activeLayer: string | null;
   /** An effect span started with Mark while playing, waiting for the second Mark to end it. */
@@ -151,6 +155,8 @@ type Actions = {
   /** Mixer changes: saved with the song, but not undo steps. */
   setStem(id: string, patch: Partial<Pick<Stem, 'gainDb' | 'muted' | 'solo' | 'kind' | 'label' | 'color'>>): void;
   setMixChannel(patch: Partial<Channel>): void;
+  /** Turn a stem (or 'mix') on or off, as a tap on its lane does. */
+  toggleTrack(id: string): void;
   /** Solo the stems of these kinds (a "listen for" preset); null clears every solo. */
   listenFor(kinds: StemKind[] | null): void;
   /** Add markers at a stem's onsets (whole song, or the A–B selection) on a layer named after it. Returns how many. */
@@ -158,6 +164,9 @@ type Actions = {
   setEngineChoice(c: EngineChoice): void;
   setShowStems(on: boolean): void;
   deleteSelected(): void;
+  /** Split the palette lane at t (the playhead by default) and select the new stretch. */
+  splitPalette(t?: number): void;
+  setAutoFile(on: boolean): void;
   setLatency(ms: number): void;
 
   togglePlay(): Promise<void>;
@@ -193,6 +202,7 @@ export const useStore = create<State & Actions>()((set, get) => {
     if (e === 'play') set({ following: true });
     // Pausing ends an open effect span where it stopped.
     if ((e === 'pause' || e === 'ended') && useStore.getState().openSpan) useStore.getState().mark(engine.time);
+    if ((e === 'pause' || e === 'ended') && fileDirty) scheduleFileSave();
   });
 
   let currentBuffer: AudioBuffer | null = null;
@@ -217,8 +227,49 @@ export const useStore = create<State & Actions>()((set, get) => {
     saveTimer = 0;
     const d = get().doc;
     if (d) await saveProject(d).catch((e) => set({ error: `Couldn't save: ${msg(e)}` }));
+    if (d && fileDirty) scheduleFileSave();
+  }
+
+  // The project's file on disk follows a few seconds behind, in a worker, never during playback.
+  let fileTimer = 0;
+  let fileDirty = false;
+  let fileBusy = false;
+  let lastFileWrite = 0;
+  const FILE_DELAY = 3000;
+  const FILE_MIN_GAP = 10000;
+  function scheduleFileSave(delay = FILE_DELAY) {
+    if (!get().autoFile || !files.canLinkFiles() || !get().fileLink) return;
+    clearTimeout(fileTimer);
+    const wait = Math.max(delay, lastFileWrite + FILE_MIN_GAP - Date.now());
+    fileTimer = window.setTimeout(() => void fileSave(), wait);
+  }
+  async function fileSave() {
+    fileTimer = 0;
+    const d = get().doc;
+    if (!d || !fileDirty || !get().autoFile) return;
+    if (engine.playing || fileBusy || get().saving) return scheduleFileSave();
+    fileBusy = true;
+    fileDirty = false;
+    set({ autoFileState: { ...get().autoFileState, busy: true } });
+    try {
+      const link = await files.autosaveLinked(d);
+      if (link) {
+        lastFileWrite = Date.now();
+        await markBackedUp(d.id, link.savedAt);
+        if (get().doc?.id === d.id) {
+          set({ lastBackupAt: link.savedAt, autoFileState: { at: link.savedAt } });
+          await get().refreshFiles();
+        }
+      } else set({ autoFileState: {} });
+    } catch (e) {
+      fileDirty = true;
+      set({ autoFileState: { error: msg(e) } });
+    } finally {
+      fileBusy = false;
+    }
   }
   function scheduleSave() {
+    fileDirty = true;
     clearTimeout(saveTimer);
     saveTimer = window.setTimeout(() => void flush(), 400);
   }
@@ -537,6 +588,8 @@ export const useStore = create<State & Actions>()((set, get) => {
     fileLinkFor: null,
     recentFiles: [],
     saving: false,
+    autoFile: localStorage.getItem('cuesketch.autoFile') !== 'off',
+    autoFileState: {},
     activeLayer: null,
     openSpan: null,
     snap: ((localStorage.getItem(SNAP_KEY) as SnapMode | null) ?? 'beat'),
@@ -565,12 +618,33 @@ export const useStore = create<State & Actions>()((set, get) => {
         get().edit((q) => updateMarker(pal ? ensurePalette(q, pal) : q, selected.id, { paletteId: pal?.id }));
         return;
       }
-      const ids = get().lookTargets();
-      if (!ids.length) {
-        set({ notice: 'Split the song into sections first (S), then give each a palette.' });
-        return;
-      }
-      get().edit((q) => setLook(pal ? ensurePalette(q, pal) : q, ids, { paletteId: pal?.id }));
+      // The palette lane: the selected stretch, else every stretch in the A–B selection, else the one playing.
+      const { selection } = get();
+      const lane = looksOf(p);
+      let ids: string[];
+      if (selected?.kind === 'look') ids = [selected.id];
+      else if (selection && selection.end - selection.start > 0.05)
+        ids = lane.filter((r, i) => (lane[i + 1]?.start ?? Infinity) > selection.start + 0.01 && r.start < selection.end - 0.01).map((r) => r.id);
+      else ids = [lookRegionAt(p, engine.time).region.id];
+      get().edit((q) => setLookPalette(pal ? ensurePalette(q, pal) : q, ids, pal?.id));
+    },
+
+    setAutoFile(on) {
+      localStorage.setItem('cuesketch.autoFile', on ? 'on' : 'off');
+      set({ autoFile: on, autoFileState: {} });
+      if (on && fileDirty) scheduleFileSave(0);
+    },
+
+    splitPalette(t = engine.time) {
+      const p = get().project;
+      if (!p) return;
+      let id = '';
+      get().edit((q) => {
+        const r = splitLook(q, t);
+        id = r.id;
+        return r.project;
+      });
+      set({ selected: { kind: 'look', id } });
     },
 
     quickPalette(n) {
@@ -758,6 +832,8 @@ export const useStore = create<State & Actions>()((set, get) => {
         else if (how === 'saveAs') link = await files.saveAs(doc);
         else link = await files.saveToFolder(doc, how === 'chooseFolder');
         if (!link) return 'cancelled';
+        fileDirty = false;
+        lastFileWrite = Date.now();
         await markBackedUp(doc.id, link.savedAt);
         set({ lastBackupAt: link.savedAt, notice: `Saved to ${link.folder ? `${link.folder}/` : ''}${link.name}.` });
         await get().refreshFiles();
@@ -1208,19 +1284,45 @@ export const useStore = create<State & Actions>()((set, get) => {
       void loadStems(get().project!);
     },
 
+    // The full mix and the stems are either/or (they'd double up): turning one on turns the other off.
     setStem(id, patch) {
-      mutateAudio((a) => ({ ...a, stems: a.stems.map((s) => (s.id === id ? { ...s, ...patch } : s)) }));
+      mutateAudio((a) => {
+        const stems = a.stems.map((s) => (s.id === id ? { ...s, ...patch } : s));
+        const mix = a.mixChannel ?? { ...DEFAULT_MIX_CHANNEL, muted: a.stems.length > 0 };
+        const stemOn = patch.muted === false || patch.solo === true;
+        return { ...a, stems, mixChannel: stemOn ? { ...mix, muted: true, solo: false } : mix };
+      });
     },
 
     setMixChannel(patch) {
-      mutateAudio((a) => ({ ...a, mixChannel: { ...(a.mixChannel ?? { ...DEFAULT_MIX_CHANNEL, muted: a.stems.length > 0 }), ...patch } }));
+      mutateAudio((a) => {
+        const mix = { ...(a.mixChannel ?? { ...DEFAULT_MIX_CHANNEL, muted: a.stems.length > 0 }), ...patch };
+        const mixOn = patch.muted === false || patch.solo === true;
+        return {
+          ...a,
+          mixChannel: mixOn ? { ...mix, muted: false } : mix,
+          stems: mixOn ? a.stems.map((s) => ({ ...s, muted: true, solo: false })) : a.stems,
+        };
+      });
+    },
+
+    toggleTrack(id) {
+      const p = get().project;
+      if (!p) return;
+      const on = !!mixerGains(p.audio)[id];
+      if (id === 'mix') return get().setMixChannel(on ? { muted: true, solo: false } : { muted: false, solo: false });
+      if (on) return get().setStem(id, { muted: true, solo: false });
+      // Turning a stem on clears any solo, so it is actually heard.
+      mutateAudio((a) => ({ ...a, stems: a.stems.map((s) => (s.solo ? { ...s, solo: false } : s)) }));
+      get().setStem(id, { muted: false });
     },
 
     listenFor(kinds) {
       mutateAudio((a) => ({
         ...a,
-        mixChannel: { ...(a.mixChannel ?? { ...DEFAULT_MIX_CHANNEL, muted: a.stems.length > 0 }), solo: false },
-        stems: a.stems.map((s) => ({ ...s, solo: !!kinds && kinds.includes(s.kind) })),
+        mixChannel: { ...(a.mixChannel ?? DEFAULT_MIX_CHANNEL), muted: true, solo: false },
+        // "Everything" turns every stem on; a preset solos its stems.
+        stems: a.stems.map((s) => ({ ...s, solo: !!kinds && kinds.includes(s.kind), ...(kinds ? {} : { muted: false }) })),
       }));
     },
 
@@ -1270,7 +1372,7 @@ export const useStore = create<State & Actions>()((set, get) => {
     deleteSelected() {
       const sel = get().selected;
       if (!sel) return;
-      get().edit((p) => (sel.kind === 'marker' ? deleteMarker(p, sel.id) : deleteSection(p, sel.id)));
+      get().edit((p) => (sel.kind === 'marker' ? deleteMarker(p, sel.id) : sel.kind === 'look' ? removeLook(p, sel.id) : deleteSection(p, sel.id)));
       set({ selected: null });
     },
 
@@ -1362,7 +1464,7 @@ export const useStore = create<State & Actions>()((set, get) => {
 
 function keepSel(p: Project, sel: Selected): Selected {
   if (!sel) return null;
-  const list = sel.kind === 'section' ? p.sections : p.markers;
+  const list = sel.kind === 'section' ? p.sections : sel.kind === 'look' ? looksOf(p) : p.markers;
   return list.some((x) => x.id === sel.id) ? sel : null;
 }
 

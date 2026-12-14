@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { isPreset, PRESET_PALETTES } from '../color/presets';
-import { deletePalette, replacePalette } from '../model/ops';
-import { sectionNames, uid } from '../model/project';
+import { deletePalette, lookRegionAt, looksOf, replacePalette } from '../model/ops';
+import { engine } from '../audio/AudioEngine';
+import { uid } from '../model/project';
 import type { Palette } from '../model/types';
 import { Sheet } from '../Sheet';
 import { useStore } from '../store';
@@ -33,17 +34,20 @@ export function PaletteSheet(props: { open: boolean; onClose: () => void; editId
   const target = useMemo(() => {
     if (!project) return '';
     if (selected?.kind === 'marker') return 'the selected marker';
-    const names = sectionNames(project.sections);
-    const ids = st.lookTargets();
-    if (!ids.length) return '';
-    return ids.length > 3 ? `${ids.length} sections` : ids.map((id) => names.get(id)).join(', ');
+    const lane = looksOf(project);
+    const one = (id: string) => {
+      const i = lane.findIndex((r) => r.id === id);
+      return lane.length < 2 ? 'the whole song' : `palette stretch ${i + 1} of ${lane.length}`;
+    };
+    if (selected?.kind === 'look') return one(selected.id);
+    return one(lookRegionAt(project, engine.time).region.id);
   }, [project, selected, st]);
 
   if (!project) return null;
   const songPals = project.palettes;
   const list: Palette[] = tab === 'song' ? songPals : tab === 'presets' ? PRESET_PALETTES : lib;
   const uses = (id: string) =>
-    project.sections.filter((s) => s.paletteId === id).length + project.markers.filter((m) => m.paletteId === id).length;
+    looksOf(project).filter((r) => r.paletteId === id).length + project.markers.filter((m) => m.paletteId === id).length;
 
   const save = (pal: Palette) => {
     const old = editing!;
@@ -61,7 +65,7 @@ export function PaletteSheet(props: { open: boolean; onClose: () => void; editId
         <PaletteEditor key={editing.id} initial={editing} onSave={save} onCancel={() => setEditing(null)} />
       ) : (
         <div className="pal-sheet">
-          <p className="muted small">{target ? <>Tap a palette to use it for <strong>{target}</strong>.</> : 'Select a section or marker to give it a palette.'}</p>
+          <p className="muted small">{target ? <>Tap a palette to use it for <strong>{target}</strong>.</> : 'Select a palette stretch or marker to give it a palette.'}</p>
           <div className="seg" role="tablist">
             {(
               [

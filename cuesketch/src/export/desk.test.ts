@@ -44,6 +44,25 @@ describe('programming sheet rows', () => {
     expect(ex.map((e) => [e.exec, e.name, e.times.length])).toEqual([['1.201', p.title, 4], ['1.101', 'Blinders', 2]]);
   });
 
+  it('hits default to Go, and one marker can override its layer on the desk', () => {
+    let p = song();
+    const [m1, m2] = p.markers.filter((m) => m.kind === 'hit');
+    expect(buildRows(p, deskOf(p)).find((r) => r.id === m1!.id)!.action).toBe('Go');
+    p = { ...p, markers: p.markers.map((m) => (m.id === m2!.id ? { ...m, desk: { role: 'exec', exec: '1.105', action: 'Flash', description: '' } } : m)) };
+    const rows = buildRows(p, deskOf(p));
+    expect(rows.find((r) => r.id === m2!.id)).toMatchObject({ role: 'exec', exec: '1.105', action: 'Flash' });
+    expect(rows.find((r) => r.id === m1!.id)!.action).toBe('Go');
+  });
+
+  it('ramped intensity and palette-lane splits inside a section', () => {
+    let p = song();
+    p = { ...p, sections: p.sections.map((s, i) => (i === 1 ? { ...s, intensity: 40, intensityEnd: 80 } : s)), palettes: [{ id: 'w', name: 'Warm', source: 'manual', colors: [{ hex: '#ff8800' }] }], looks: [{ id: 'a', start: 0 }, { id: 'b', start: 25.5, paletteId: 'w' }] };
+    const rows = buildRows(p, deskOf(p));
+    expect(rows.find((r) => r.cue === '2')!.intensity).toBe('40→80%');
+    const pal = rows.find((r) => r.type === 'Palette change')!;
+    expect([pal.role, Math.round(pal.t * 10) / 10, pal.palette?.name]).toEqual(['main', 25.5, 'Warm']);
+  });
+
   it('notes linked repeats, hides roles not chosen, and leaves out omitted ones', () => {
     let p = song();
     p = linkSection(p, p.sections[2]!.id, p.sections[0]!.id);
@@ -84,7 +103,8 @@ describe('programming sheet rows', () => {
       ...p,
       palettes: [{ id: 'w', name: 'Warm', source: 'manual', colors: [{ hex: '#ff8800', role: 'back' }, { hex: '#ffeecc', role: 'front' }, { hex: '#ffffff', role: 'audience' }] }],
       themes: [{ id: 't1', name: 'Huge', tags: ['mood'] }, { id: 't2', name: 'Pulse', tags: ['motion'], motion: 'pulse' }],
-      sections: p.sections.map((s, i) => ({ ...s, paletteId: i === 1 ? 'w' : undefined, intensity: [30, 90, 60][i]!, themeIds: i === 1 ? ['t1', 't2'] : [] })),
+      sections: p.sections.map((s, i) => ({ ...s, intensity: [30, 90, 60][i]!, themeIds: i === 1 ? ['t1', 't2'] : [] })),
+      looks: [{ id: 'l0', start: 0 }, { id: 'l1', start: 20, paletteId: 'w' }, { id: 'l2', start: 40 }],
     };
     const looks = sectionLooks(p, deskOf(p));
     expect(looks[1]!.colors).toEqual({ back: '#ff8800', front: '#ffeecc', accent: '#ff8800', audience: '#ffffff' });

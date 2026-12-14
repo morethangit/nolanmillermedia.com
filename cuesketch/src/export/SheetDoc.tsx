@@ -2,6 +2,7 @@ import type { ColumnId, DeskSettings, Palette, Project } from '../model/types';
 import { IntensityGraph } from '../review/IntensityGraph';
 import { textOn } from '../color/color';
 import { COLUMNS, ROLE_SHORT, STAGE_ROLES, feelSummary, sectionLooks, buildRows, cellText, execEntries, fmtTime, palettesUsed, songOffset, visibleRows, barText, type Row } from './desk';
+import { intensityText } from '../model/ops';
 
 export type SongRef = { p: Project; index: number; duration: number };
 
@@ -140,7 +141,7 @@ export function SheetDoc({ songs, desk, projectTitle }: { songs: SongRef[]; desk
                         <tr key={l.id}>
                           <td className="sd-cue">{l.cue}</td>
                           <td><b>{l.name}</b><div className="sd-dim">{fmtTime(l.start)}–{fmtTime(l.end)}</div></td>
-                          <td className="sd-int"><span className="sd-meter"><i style={{ width: `${l.intensity}%` }} /></span>{l.intensity}%</td>
+                          <td className="sd-int"><span className="sd-meter"><i style={{ width: `${Math.max(l.intensity, l.intensityEnd)}%` }} /></span>{intensityText(l)}</td>
                           <td>
                             {[...l.moods, l.motion].filter(Boolean).join(', ') || <span className="sd-dim">—</span>}
                             {l.palette && <div className="sd-dim">{l.palette.name}</div>}

@@ -59,7 +59,7 @@ test('effect spans: start and end while playing, one bar when paused, drag the e
   const fit = await page.evaluate(() => { const v = (globalThis as unknown as { __store: S }).__store.getState().view; return { start: v.start as number, pps: v.pxPerSec as number }; });
   const xAt = (t: number) => box.x + (t - fit.start) * fit.pps;
   // Marker rows: the general row, then Phaser.
-  const rowY = box.y + box.height - 44 - 24 + 12;
+  const rowY = box.y + box.height - 30 - 44 - 24 + 12; // above the palette lane and the intensity lane
   await page.mouse.move(xAt(span.time + span.duration!) - 1, rowY);
   await page.mouse.down();
   await page.mouse.move(xAt(24), rowY, { steps: 5 });

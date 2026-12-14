@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Icon } from './icons';
 import type { Project } from './model/types';
+import { looksOf } from './model/ops';
 
 const KEY = 'cuesketch.gettingStarted';
 
@@ -13,7 +14,7 @@ export function GettingStarted(props: { project: Project; onHelp: () => void }) 
     [!!p.analysis, 'Analyse the tempo, then check beat 1'],
     [p.sections.filter((s) => s.accepted).length > 1, 'Split it into sections (S)'],
     [p.markers.length > 0, 'Mark the hits (M while it plays)'],
-    [p.sections.some((s) => s.paletteId), 'Give a section a palette'],
+    [looksOf(p).some((r) => r.paletteId), 'Pick a palette (lane under intensity)'],
   ];
   const done = steps.filter(([d]) => d).length;
   const dismiss = () => {
@@ -25,7 +26,10 @@ export function GettingStarted(props: { project: Project; onHelp: () => void }) 
       <header>
         <strong>Getting started</strong>
         <span className="muted small">
-          {done} of {steps.length}
+          {done} of {steps.length} ·{' '}
+          <button className="link" onClick={props.onHelp}>
+            How it works
+          </button>
         </span>
         <button className="btn ghost icon-btn small" onClick={dismiss} aria-label="Hide getting started">
           <Icon name="close" size={16} />
@@ -44,12 +48,6 @@ export function GettingStarted(props: { project: Project; onHelp: () => void }) 
           </li>
         ))}
       </ul>
-      <p className="small">
-        Then export cue sheets for the desk.{' '}
-        <button className="link" onClick={props.onHelp}>
-          How it works
-        </button>
-      </p>
     </section>
   );
 }

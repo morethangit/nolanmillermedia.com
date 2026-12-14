@@ -69,10 +69,10 @@ describe('sections', () => {
     let p = splitAt(base(), 20, D).project;
     p = splitAt(p, 60, D).project;
     const [a, b, c] = p.sections.map((s) => s.id) as [string, string, string];
-    p = updateSection(p, a, { intensity: 90, paletteId: 'pal' });
+    p = updateSection(p, a, { intensity: 90, intensityEnd: 100 });
     p = linkSection(p, b, a);
     p = linkSection(p, c, b);
-    expect(effectiveLook(p.sections, p.sections[2]!)).toMatchObject({ intensity: 90, paletteId: 'pal' });
+    expect(effectiveLook(p.sections, p.sections[2]!)).toMatchObject({ intensity: 90, intensityEnd: 100 });
     expect(linkSection(p, a, c)).toBe(p); // would loop
     expect(deleteSection(p, a).sections.find((s) => s.id === b)!.linkedTo).toBeUndefined();
   });

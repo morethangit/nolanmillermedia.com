@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { stem, wav } from './fixtures';
 
 type S = { getState(): Record<string, any> };
+const RULER = 22;
 const state = (page: Page) =>
   page.evaluate(() => {
     const g = globalThis as unknown as { __store: S; __engine: { kind: string; gains(): Record<string, number>; drift(): number } };
@@ -54,6 +55,8 @@ test('start from stems: one song, mixer mute/solo drive the engine, suggest hits
   await sheet.getByRole('button', { name: 'Everything' }).click();
   s = await state(page);
   expect(s.gains[id('vocals')]).toBe(1);
+  expect(s.gains[id('bass')]).toBe(1); // every stem back on
+  await sheet.getByRole('button', { name: 'Mute Bass' }).click();
 
   // Plays in step.
   await sheet.getByRole('button', { name: 'Close' }).click();
@@ -90,6 +93,26 @@ test('start from stems: one song, mixer mute/solo drive the engine, suggest hits
   s = await state(page);
   expect(s.stems.find((x) => x.kind === 'bass')!.muted).toBe(true);
   expect(s.gains[id('bass')]).toBe(0);
+
+  // The full mix and the stems are either/or: turning the mix on mutes every stem...
+  const box = (await page.getByTestId('waveform').boundingBox())!;
+  // The "Full mix" tag sits at the top-left of the waveform, under the ruler and the section lane.
+  await page.mouse.click(box.x + 30, box.y + RULER + 34 + 10);
+  s = await state(page);
+  expect(s.gains.mix).toBe(1);
+  expect(s.stems.map((x) => s.gains[x.id])).toEqual([0, 0, 0]);
+  // ...and tapping anywhere on a stem's lane turns it on and the mix off.
+  const order = s.stems.map((x) => x.kind);
+  const lane = (k: string) => box.y + box.height - 30 - 44 - 34 - 90 + order.indexOf(k) * 30 + 15;
+  await page.mouse.click(box.x + box.width * 0.6, lane('vocals'));
+  s = await state(page);
+  expect(s.gains.mix).toBe(0);
+  expect(s.gains[id('vocals')]).toBe(1);
+  expect(s.gains[id('drums')]).toBe(0);
+  // Tap again: off.
+  await page.mouse.click(box.x + box.width * 0.3, lane('vocals'));
+  s = await state(page);
+  expect(s.gains[id('vocals')]).toBe(0);
 });
 
 test('add stems to a song, streamed playback stays in sync', async ({ page }) => {

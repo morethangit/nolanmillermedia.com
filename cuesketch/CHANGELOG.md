@@ -1,5 +1,34 @@
 # Changelog
 
+## UI pass 2 — your notes from the first review
+
+- **Stem lanes** are taller (30 px) and you can tap anywhere on one to turn that stem on or off. A muted stem's label
+  says “(off)”.
+- **Full mix or stems, not both.** Turning the full mix on mutes every stem; turning any stem on (lane tap, mixer,
+  solo or a Listen-for preset) mutes the full mix. The “Full mix: on/off” tag at the top-left of the waveform toggles
+  it, and the mix waveform dims when it's off.
+- **Tap a marker row to mark on it.** With layers, tapping an empty spot in a row (Snare, Haze…) makes it the layer
+  Mark uses, including effect-span layers. The active row is highlighted. The layer menu still works.
+- **Intensity is a line per section, from a start point to an end point**, so a bridge or build can rise. Drag near a
+  section's start or end in the intensity lane to move that point; drag the middle to move both. The inspector has
+  Start and End sliders. Sheets show “40→80%”, the graph and summary follow the ramps.
+- **Palettes have their own lane**, under intensity, independent of sections. A song starts with one palette for its
+  whole length; split it at the playhead with **P** (or “Split at playhead”), drag a split line to move it, tap a
+  stretch to pick its palette (number keys work too), “Remove split” merges it back. A split inside a section becomes
+  a point cue (“Palette: Fire”) in the cue list. Songs planned with per-section palettes are converted automatically.
+- **Space only plays and pauses.** It no longer adds a hit when the Mark button has focus (Enter still does).
+- **Hits are not always flashes.** A hit layer's default desk action is now **Go**, and any single marker can have
+  its own desk settings under “On the desk” in its inspector (as cue / executor / call / note / left out, executor,
+  action, fade, description), falling back to its layer's.
+- **Compact inspector**: smaller intensity graph, tighter spacing and chips, the getting-started list shortened, song
+  title/artist/notes folded away, the tip removed, shorter grid-nudge buttons.
+- **Autosave to the file.** Everything was already saved on the device as you work (within half a second). Now, once a
+  project has been saved to a file (desktop Chrome or Edge), that file is kept up to date too: a few seconds after you
+  stop editing, at most every 10 s, never during playback, with the packing and writing done in a background worker so
+  the timeline doesn't stutter. It only writes when the browser has already allowed it (after a browser restart, one
+  manual Save re-allows it). Turn it off with “Keep this file up to date” next to Save.
+- The separate look strip is gone; the palette lane replaces it.
+
 ## Phases 5, 8 and 7 — ready for review (done together, at your request)
 
 ### Stems (Phase 5)

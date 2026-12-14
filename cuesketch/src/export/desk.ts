@@ -1,6 +1,6 @@
 // The programming sheets: how a song's plan becomes rows a programmer or operator can work from.
 import { barBeat, beatsPerBar } from '../model/grid';
-import { effectiveLook, roleColor, rootOf } from '../model/ops';
+import { effectiveLook, intensityText, lookAt, looksOf, roleColor, rootOf } from '../model/ops';
 import { KIND_NAMES, sectionNames } from '../model/project';
 import type { ColumnId, PaletteRole, Theme, DeskMap, DeskRole, DeskSettings, Marker, MarkerKind, Palette, Project} from '../model/types';
 
@@ -43,7 +43,7 @@ export const PRESETS: { id: string; name: string; hint: string; columns: ColumnI
 
 export const DEFAULT_MAPS: Record<`kind:${MarkerKind}`, DeskMap> = {
   'kind:change': { role: 'main' },
-  'kind:hit': { role: 'exec', exec: '', action: 'Flash', description: '' },
+  'kind:hit': { role: 'exec', exec: '', action: 'Go', description: '' },
   'kind:cue': { role: 'call' },
   'kind:fx': { role: 'exec', exec: '', action: 'On / Off', description: '' },
   'kind:idea': { role: 'note' },
@@ -80,9 +80,15 @@ export const mapKey = (m: Pick<Marker, 'kind' | 'layerId'>, p: Pick<Project, 'la
   m.layerId && p.layers.some((l) => l.id === m.layerId) ? `layer:${m.layerId}` : `kind:${m.kind}`;
 
 /** The mapping for a marker: its layer's if set, else its kind's. A layer without one starts from its kind's. */
-export function mapFor(desk: DeskSettings, p: Pick<Project, 'layers'>, m: Pick<Marker, 'kind' | 'layerId'>): DeskMap {
+export function mapFor(desk: DeskSettings, p: Pick<Project, 'layers'>, m: Pick<Marker, 'kind' | 'layerId'> & Partial<Pick<Marker, 'desk'>>): DeskMap {
   const key = mapKey(m, p);
-  return desk.maps[key] ?? desk.maps[`kind:${m.kind}`] ?? DEFAULT_MAPS[`kind:${m.kind}`];
+  const base = desk.maps[key] ?? desk.maps[`kind:${m.kind}`] ?? DEFAULT_MAPS[`kind:${m.kind}`];
+  // A marker's own settings win, field by field (blank fields fall back to its layer's or type's).
+  const own = (m as Pick<Marker, 'desk'>).desk;
+  if (!own) return base;
+  const out: DeskMap = { ...base };
+  for (const [k, v] of Object.entries(own) as [keyof DeskMap, never][]) if (v !== undefined && v !== '') out[k] = v;
+  return out;
 }
 
 export type Row = {
@@ -100,7 +106,7 @@ export type Row = {
   type: string;
   desc: string;
   palette?: Palette;
-  intensity: number | null;
+  intensity: string | null; // "40%", or "40→80%" for a section that ramps
   themes: string[];
   notes: string;
   color: string;
@@ -140,8 +146,8 @@ export function buildRows(p: Project, desk: DeskSettings): Row[] {
       event: names.get(s.id) ?? '',
       type: 'Section',
       desc,
-      palette: pal(look.paletteId),
-      intensity: look.intensity,
+      palette: lookAt(p, s.start).palette,
+      intensity: intensityText(look),
       themes: themeNames(look.themeIds),
       notes: s.note ?? '',
       color: s.color,
@@ -164,6 +170,7 @@ export function buildRows(p: Project, desk: DeskSettings): Row[] {
       cue = `${base}.${n}`;
     }
     const look = sec ? effectiveLook(p.sections, sec) : null;
+    const lookHere = map.role === 'main' && sec ? lookAt(p, m.time) : null;
     rows.push({
       id: m.id,
       t: m.time,
@@ -179,13 +186,50 @@ export function buildRows(p: Project, desk: DeskSettings): Row[] {
       type: layer?.name ?? KIND_NAMES[m.kind],
       desc: map.description ?? '',
       palette: pal(m.paletteId),
-      intensity: map.role === 'main' && look ? look.intensity : null,
+      intensity: lookHere && look ? `${lookHere.intensity}%` : null,
       themes: [],
       notes: m.note ?? '',
       color: layer?.color ?? m.color ?? '',
     });
   }
+  // Palette-lane changes that don't land on a section start are look changes: point cues in the main list.
+  for (const r of looksOf(p)) {
+    if (r.start <= 0.05 || p.sections.some((s) => Math.abs(s.start - r.start) < 0.05)) continue;
+    const sec = p.sections.find((s) => r.start >= s.start && r.start < s.end) ?? null;
+    const base = sec ? cueOf.get(sec.id)! : fmtNum(main.start - 1 + main.step);
+    const n = (points.get(base) ?? 0) + 1;
+    points.set(base, n);
+    const palette = pal(r.paletteId);
+    rows.push({
+      id: r.id,
+      t: r.start,
+      source: 'marker',
+      role: 'main',
+      cue: `${base}.${n}`,
+      exec: main.exec,
+      action: 'Go',
+      fade: main.fade,
+      section: sec ? (names.get(sec.id) ?? '') : '',
+      event: palette ? `Palette: ${palette.name}` : 'Palette change',
+      type: 'Palette change',
+      desc: '',
+      ...(palette ? { palette } : {}),
+      intensity: null,
+      themes: [],
+      notes: '',
+      color: '',
+    });
+  }
   rows.sort((a, b) => a.t - b.t || (a.source === 'section' ? -1 : 1));
+  // Point numbers follow time order within each section.
+  const seen = new Map<string, number>();
+  for (const r of rows) {
+    if (r.source !== 'marker' || r.role !== 'main' || !r.cue.includes('.')) continue;
+    const base = r.cue.slice(0, r.cue.lastIndexOf('.'));
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    r.cue = `${base}.${n}`;
+  }
   return rows;
 }
 
@@ -250,7 +294,7 @@ export function cellText(col: ColumnId, r: Row, p: Project, offset: number, fps:
     case 'fade': return r.fade === null ? '' : `${fmtNum(r.fade)}`;
     case 'desc': return r.desc;
     case 'palette': return paletteText(r.palette);
-    case 'intensity': return r.intensity === null ? '' : `${r.intensity}%`;
+    case 'intensity': return r.intensity ?? '';
     case 'themes': return r.themes.join(', ');
     case 'notes': return r.notes;
     case 'check': return '';
@@ -362,7 +406,7 @@ export function palettesUsed(p: Project): Palette[] {
     if (pal && !seen.has(pal.id)) seen.set(pal.id, pal);
   };
   const events: { t: number; id?: string }[] = [
-    ...p.sections.map((s) => ({ t: s.start, id: effectiveLook(p.sections, s).paletteId })),
+    ...looksOf(p).map((r) => ({ t: r.start, id: r.paletteId })),
     ...p.markers.map((m) => ({ t: m.time, id: m.paletteId })),
   ].sort((a, b) => a.t - b.t);
   events.forEach((e) => add(e.id));
@@ -384,7 +428,8 @@ export type SectionLook = {
   name: string;
   start: number;
   end: number;
-  intensity: number;
+  intensity: number; // at the start
+  intensityEnd: number; // at the end
   palette?: Palette;
   colors: Partial<Record<PaletteRole, string>>; // by stage role; audience only if the palette has one
   moods: string[];
@@ -402,7 +447,7 @@ export function sectionLooks(p: Project, desk: DeskSettings): SectionLook[] {
   const cue = new Map(rows.filter((r) => r.source === 'section').map((r) => [r.id, r.cue]));
   return p.sections.map((s) => {
     const look = effectiveLook(p.sections, s);
-    const pal = p.palettes.find((x) => x.id === look.paletteId);
+    const pal = lookAt(p, s.start).palette;
     const themes = look.themeIds.map((id) => p.themes.find((t) => t.id === id)).filter((x): x is Theme => !!x);
     const colors: Partial<Record<PaletteRole, string>> = {};
     for (const { role } of STAGE_ROLES) {
@@ -417,15 +462,20 @@ export function sectionLooks(p: Project, desk: DeskSettings): SectionLook[] {
       start: s.start,
       end: s.end,
       intensity: look.intensity,
+      intensityEnd: look.intensityEnd,
       ...(pal ? { palette: pal } : {}),
       colors,
       moods: themes.filter((t) => !t.motion).map((t) => t.name),
       motion: themes.find((t) => t.motion)?.name ?? '',
       themeNotes: themes.map((t) => t.description).filter((x): x is string => !!x),
-      changes: p.markers
-        .filter((m) => m.kind === 'change' && m.time >= s.start && m.time < s.end)
-        .sort((a, b) => a.time - b.time)
-        .map((m) => ({ t: m.time, label: m.label, ...(m.paletteId ? { palette: p.palettes.find((x) => x.id === m.paletteId) } : {}) })) as SectionLook['changes'],
+      changes: [
+        ...p.markers
+          .filter((m) => m.kind === 'change' && m.time >= s.start && m.time < s.end)
+          .map((m) => ({ t: m.time, label: m.label, ...(m.paletteId ? { palette: p.palettes.find((x) => x.id === m.paletteId) } : {}) })),
+        ...looksOf(p)
+          .filter((r) => r.start > s.start + 0.05 && r.start < s.end)
+          .map((r) => ({ t: r.start, label: 'Palette change', ...(r.paletteId ? { palette: p.palettes.find((x) => x.id === r.paletteId) } : {}) })),
+      ].sort((a, b) => a.t - b.t) as SectionLook['changes'],
       ...(root && root.id !== s.id ? { linkedTo: names.get(root.id) ?? '' } : {}),
       note: s.note ?? '',
     };
@@ -438,14 +488,17 @@ export function feelSummary(p: Project, desk: DeskSettings): string {
   if (!looks.length) return '';
   const first = looks[0]!;
   const last = looks.at(-1)!;
-  const peak = looks.reduce((a, b) => (b.intensity > a.intensity ? b : a));
-  const low = looks.reduce((a, b) => (b.intensity < a.intensity ? b : a));
+  const top = (l: SectionLook) => Math.max(l.intensity, l.intensityEnd);
+  const bottom = (l: SectionLook) => Math.min(l.intensity, l.intensityEnd);
+  const peak = looks.reduce((a, b) => (top(b) > top(a) ? b : a));
+  const low = looks.reduce((a, b) => (bottom(b) < bottom(a) ? b : a));
   const count = (xs: string[]) => [...xs.reduce((m, x) => m.set(x, (m.get(x) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]).map(([x]) => x);
   const moods = count(looks.flatMap((l) => l.moods)).slice(0, 3);
   const motion = count(looks.map((l) => l.motion).filter(Boolean)).slice(0, 2);
-  const pals = new Set(looks.map((l) => l.palette?.id).filter(Boolean)).size;
+  const pals = new Set(looksOf(p).map((r) => r.paletteId).filter(Boolean)).size;
   const parts = [
-    `Starts at ${first.intensity}% (${first.name}), peaks at ${peak.intensity}% in ${peak.name}${low.intensity < first.intensity ? `, drops to ${low.intensity}% in ${low.name}` : ''}, ends at ${last.intensity}%.`,
+    `Starts at ${first.intensity}% (${first.name}), peaks at ${top(peak)}% in ${peak.name}${bottom(low) < first.intensity ? `, drops to ${bottom(low)}% in ${low.name}` : ''}, ends at ${last.intensityEnd}%.`,
+    looks.some((l) => l.intensityEnd > l.intensity + 10) ? `Builds through ${looks.filter((l) => l.intensityEnd > l.intensity + 10).map((l) => l.name).join(', ')}.` : '',
     moods.length || motion.length ? `Mostly ${[...moods, ...motion].join(', ').toLowerCase()}.` : '',
     pals ? `${pals} palette${pals === 1 ? '' : 's'} across ${looks.length} sections.` : 'No palettes yet.',
   ];

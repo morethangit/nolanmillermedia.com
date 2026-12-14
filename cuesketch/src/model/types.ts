@@ -52,9 +52,11 @@ export type Section = {
   start: number;
   end: number;
   color: string;
+  /** Legacy: palettes used to belong to sections. Moved to SongDoc.looks on load; no longer read. */
   paletteId?: string;
   themeIds: string[];
-  intensity: number; // 0–100
+  intensity: number; // 0–100 at the section's start
+  intensityEnd?: number; // 0–100 at its end; unset = same as the start (a flat level)
   linkedTo?: string; // e.g. Chorus 2 inherits Chorus 1's look
   note?: string;
   accepted: boolean; // false = an automatic suggestion not yet confirmed
@@ -79,7 +81,15 @@ export type Marker = {
   stemId?: string;
   layerId?: string; // a MarkerLayer; none = the general row
   note?: string;
+  /** This marker's own desk settings, over its layer's or type's (e.g. one hit that is a Go, not a Flash). */
+  desk?: Partial<DeskMap>;
 };
+
+/**
+ * The palette lane: the song split into stretches, each with one palette. Contiguous: each runs from its start to the
+ * next one's (the first starts at 0). A song starts with one stretch; the user splits it where the colours change.
+ */
+export type LookRegion = { id: string; start: number; paletteId?: string };
 
 /**
  * A named row of markers for one recurring sound or cue ("Snare", "Blinders", "Vocal in"), with its own colour.
@@ -148,6 +158,7 @@ export type SongDoc = {
   analysis?: Analysis;
   sections: Section[];
   markers: Marker[];
+  looks?: LookRegion[]; // the palette lane; always set after migrate()
   feel?: string; // the song's overall feel, in words, for the looks sheet
   notes?: string;
 };

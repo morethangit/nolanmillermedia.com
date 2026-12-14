@@ -21,7 +21,11 @@ async function planSong(page: Page) {
         ['intro', 0, 10, '#4f7cff', 30, 'p1'],
         ['chorus', 10, 20, '#ff4f6d', 90, 'p2'],
         ['chorus', 20, 30, '#ff4f6d', 90, 'p2'],
-      ].map(([label, start, end, color, intensity, paletteId], i) => ({ id: `s${i}`, label, start, end, color, intensity, paletteId, themeIds: [], accepted: true, ...(i === 2 ? { linkedTo: 's1' } : {}) })),
+      ].map(([label, start, end, color, intensity], i) => ({ id: `s${i}`, label, start, end, color, intensity, themeIds: [], accepted: true, ...(i === 2 ? { linkedTo: 's1' } : {}) })),
+      looks: [
+        { id: 'l0', start: 0, paletteId: 'p1' },
+        { id: 'l1', start: 10, paletteId: 'p2' },
+      ],
       markers: [
         { id: 'm1', time: 12, kind: 'hit', label: '', layerId: 'L1' },
         { id: 'm2', time: 22, kind: 'hit', label: 'Last one', layerId: 'L1', note: 'hold for the vocal' },
@@ -47,6 +51,8 @@ test('export sheets: map a layer to an executor, see it on the sheet, download C
   // Blinders → executor 1.101, Flash, with a description.
   const blinders = view.getByRole('group', { name: 'Blinders on the desk' });
   await blinders.getByRole('textbox', { name: 'Executor', exact: true }).fill('1.101');
+  await expect(blinders.getByRole('combobox', { name: 'Action' })).toHaveValue('Go'); // hits default to Go, not Flash
+  await blinders.getByRole('combobox', { name: 'Action' }).fill('Flash');
   await blinders.getByRole('textbox', { name: 'Description' }).fill('Audience blinders, full');
   await expect(preview.locator('.sd-execs')).toContainText('1.101');
   await expect(preview.locator('.sd-execs')).toContainText('Audience blinders, full');

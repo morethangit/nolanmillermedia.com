@@ -3,7 +3,9 @@ import { GettingStarted } from './GettingStarted';
 import { Icon } from './icons';
 import { useMemo } from 'react';
 import { formatTime } from './audio/clock';
-import { copyToRepeats, linkSection, mergeWithNext, repeatsOf, rootOf, sectionAt, setLabel, setLook, updateMarker, updateSection } from './model/ops';
+import { copyToRepeats, effectiveLook, linkSection, lookRegionAt, looksOf, mergeWithNext, repeatsOf, rootOf, sectionAt, setLabel, setLook, updateMarker, updateSection } from './model/ops';
+import { ACTIONS, ROLE_NAMES, ROLE_SHORT, deskOf, mapFor } from './export/desk';
+import type { DeskMap, DeskRole } from './model/types';
 import { PaletteField, ThemeField } from './palette/LookFields';
 import { KIND_COLORS, KIND_NAMES, LABEL_COLORS, SHORT_NAMES, sectionNames } from './model/project';
 import { MARKER_KINDS, SECTION_LABELS, type Marker, type Project, type Section } from './model/types';
@@ -15,11 +17,20 @@ export function Inspector(props: { onBackup: () => void; onTapTempo: () => void;
   const selected = useStore((s) => s.selected);
   const sec = selected?.kind === 'section' ? project.sections.find((s) => s.id === selected.id) : undefined;
   const mk = selected?.kind === 'marker' ? project.markers.find((m) => m.id === selected.id) : undefined;
+  const lk = selected?.kind === 'look' ? looksOf(project).find((r) => r.id === selected.id) : undefined;
   return (
     <aside className="inspector" aria-label="Inspector">
       <IntensityPanel />
-      {!sec && !mk && <GettingStarted project={project} onHelp={props.onHelp} />}
-      {sec ? <SectionPanel project={project} s={sec} onPalettes={props.onPalettes} /> : mk ? <MarkerPanel project={project} m={mk} onPalettes={props.onPalettes} /> : <SongPanel project={project} onBackup={props.onBackup} onTapTempo={props.onTapTempo} />}
+      {!sec && !mk && !lk && <GettingStarted project={project} onHelp={props.onHelp} />}
+      {sec ? (
+        <SectionPanel project={project} s={sec} />
+      ) : mk ? (
+        <MarkerPanel project={project} m={mk} onPalettes={props.onPalettes} />
+      ) : lk ? (
+        <LookPanel project={project} start={lk.start} onPalettes={props.onPalettes} />
+      ) : (
+        <SongPanel project={project} onBackup={props.onBackup} onTapTempo={props.onTapTempo} />
+      )}
     </aside>
   );
 }
@@ -40,14 +51,15 @@ function Head(props: { title: string; sub?: string; color?: string }) {
   );
 }
 
-function SectionPanel({ project, s, onPalettes }: { project: Project; s: Section; onPalettes: (editId?: string) => void }) {
+function SectionPanel({ project, s }: { project: Project; s: Section }) {
   const edit = useStore((x) => x.edit);
   const st = useStore.getState();
   const names = useMemo(() => sectionNames(project.sections), [project.sections]);
   const idx = project.sections.findIndex((x) => x.id === s.id);
   const earlier = project.sections.slice(0, idx);
   const linkedRoot = s.linkedTo ? rootOf(project.sections, s.id) : null;
-  const look = linkedRoot ?? s;
+  const look = effectiveLook(project.sections, s);
+  const lookId = (linkedRoot ?? s).id;
   const shared = linkedRoot ? `shared with ${names.get(linkedRoot.id)}` : undefined;
   return (
     <div className="panel">
@@ -121,23 +133,40 @@ function SectionPanel({ project, s, onPalettes }: { project: Project; s: Section
           ))}
         </select>
       </label>
-      <PaletteField project={project} paletteId={look.paletteId} onPick={(pal) => st.applyPalette(pal)} onMore={onPalettes} note={shared} />
       <ThemeField project={project} sectionId={s.id} themeIds={look.themeIds} note={shared} />
-      <label className="field">
+      <SectionPaletteRow project={project} t={s.start} />
+      <div className="field">
         <span className="label">
-          Intensity <strong>{look.intensity}</strong>
+          Intensity <strong data-testid="section-intensity">{look.intensity === look.intensityEnd ? `${look.intensity}%` : `${look.intensity} → ${look.intensityEnd}%`}</strong>
           {shared && <span className="muted small"> · {shared}</span>}
         </span>
-        <input
-          type="range"
-          min={0}
-          max={100}
-          value={look.intensity}
-          aria-label="Intensity"
-          onChange={(e) => edit((p) => setLook(p, [s.id], { intensity: Number(e.target.value) }), `int${look.id}`)}
-          onPointerUp={st.endGesture}
-        />
-      </label>
+        <div className="int-pair">
+          <label className="row">
+            <span className="muted small">Start</span>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={look.intensity}
+              aria-label="Intensity at start"
+              onChange={(e) => edit((p) => setLook(p, [s.id], { intensity: Number(e.target.value), intensityEnd: look.intensityEnd }), `int${lookId}`)}
+              onPointerUp={st.endGesture}
+            />
+          </label>
+          <label className="row">
+            <span className="muted small">End</span>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={look.intensityEnd}
+              aria-label="Intensity at end"
+              onChange={(e) => edit((p) => setLook(p, [s.id], { intensity: look.intensity, intensityEnd: Number(e.target.value) }), `int${lookId}`)}
+              onPointerUp={st.endGesture}
+            />
+          </label>
+        </div>
+      </div>
       <label className="field">
         <span className="label">
           Cue fade (s) <span className="muted small">· for the cue sheet; empty uses the default</span>
@@ -190,6 +219,120 @@ function SectionPanel({ project, s, onPalettes }: { project: Project; s: Section
         </button>
       </div>
     </div>
+  );
+}
+
+function SectionPaletteRow({ project, t }: { project: Project; t: number }) {
+  const st = useStore.getState();
+  const { region } = lookRegionAt(project, t);
+  const pal = project.palettes.find((x) => x.id === region.paletteId);
+  return (
+    <div className="field row">
+      <span className="label">Palette</span>
+      <span className="small">{pal ? pal.name : <span className="muted">none</span>}</span>
+      <button className="btn small" onClick={() => st.select({ kind: 'look', id: region.id })} title="Palettes live in their own lane under intensity">
+        Edit in palette lane
+      </button>
+    </div>
+  );
+}
+
+function LookPanel({ project, start, onPalettes }: { project: Project; start: number; onPalettes: (editId?: string) => void }) {
+  const st = useStore.getState();
+  const { region, end, index } = lookRegionAt(project, start);
+  const count = looksOf(project).length;
+  const duration = useStore((x) => x.song?.asset.durationSec ?? 0);
+  return (
+    <div className="panel">
+      <Head title={count > 1 ? `Palette ${index + 1} of ${count}` : 'Palette'} sub={`${formatTime(region.start)} – ${formatTime(Math.min(end, duration))}`} />
+      <PaletteField project={project} paletteId={region.paletteId} onPick={(pal) => st.applyPalette(pal)} onMore={onPalettes} note={count > 1 ? 'for this stretch' : 'for the whole song'} />
+      <p className="muted small">Split the lane to change palette part-way through. Drag a split line to move it.</p>
+      <div className="actions-row">
+        <button className="btn" onClick={() => st.splitPalette()} title="Shortcut: P">
+          Split at playhead
+        </button>
+        <button className="btn" onClick={() => st.seek(region.start)}>
+          Go to start
+        </button>
+        <button className="btn danger" onClick={st.deleteSelected} disabled={count < 2}>
+          Remove split
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const ROLE_ORDER: DeskRole[] = ['main', 'exec', 'call', 'note', 'omit'];
+
+function DeskFields({ project, m }: { project: Project; m: Marker }) {
+  const edit = useStore((x) => x.edit);
+  const st = useStore.getState();
+  const inherited = mapFor(deskOf(project), project, { kind: m.kind, layerId: m.layerId });
+  const own = m.desk ?? {};
+  const set = (patch: Partial<DeskMap>, key?: string) =>
+    edit((p) => {
+      const next: Partial<DeskMap> = { ...own, ...patch };
+      for (const k of Object.keys(next) as (keyof DeskMap)[]) if (next[k] === undefined || next[k] === '') delete next[k];
+      return updateMarker(p, m.id, { desk: Object.keys(next).length ? next : undefined });
+    }, key);
+  const changed = Object.keys(own).length > 0;
+  return (
+    <details className="field desk-fields" open={changed || undefined}>
+      <summary className="label">
+        On the desk <span className="muted small">· {ROLE_NAMES[own.role ?? inherited.role]}{(own.action ?? inherited.action) ? `, ${own.action ?? inherited.action}` : ''}{changed ? ' (own setting)' : ''}</span>
+      </summary>
+      <div className="desk-grid">
+        <label>
+          <span className="muted small">As</span>
+          <select className="input small" aria-label="Desk role" value={own.role ?? ''} onChange={(e) => set({ role: (e.target.value || undefined) as DeskRole | undefined })}>
+            <option value="">Default ({ROLE_SHORT[inherited.role] || 'Leave out'})</option>
+            {ROLE_ORDER.map((r) => (
+              <option key={r} value={r}>
+                {ROLE_NAMES[r]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span className="muted small">Action</span>
+          <select className="input small" aria-label="Desk action" value={own.action ?? ''} onChange={(e) => set({ action: e.target.value || undefined })}>
+            <option value="">Default{inherited.action ? ` (${inherited.action})` : ''}</option>
+            {ACTIONS.map((a) => (
+              <option key={a} value={a}>
+                {a}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span className="muted small">Exec</span>
+          <input className="input small" aria-label="Desk executor" value={own.exec ?? ''} placeholder={inherited.exec || '—'} onChange={(e) => set({ exec: e.target.value }, `dexec${m.id}`)} onBlur={st.endGesture} />
+        </label>
+        <label>
+          <span className="muted small">Fade (s)</span>
+          <input
+            className="input small"
+            type="number"
+            min={0}
+            step={0.1}
+            aria-label="Desk fade"
+            value={own.fade ?? ''}
+            placeholder={inherited.fade != null ? String(inherited.fade) : '—'}
+            onChange={(e) => set({ fade: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)) }, `dfade${m.id}`)}
+            onBlur={st.endGesture}
+          />
+        </label>
+        <label className="wide">
+          <span className="muted small">Description</span>
+          <input className="input small" aria-label="Desk description" value={own.description ?? ''} placeholder={inherited.description || 'e.g. Blinders 100%, strobe FX'} onChange={(e) => set({ description: e.target.value }, `ddesc${m.id}`)} onBlur={st.endGesture} />
+        </label>
+      </div>
+      {changed && (
+        <button className="btn small ghost" onClick={() => edit((p) => updateMarker(p, m.id, { desk: undefined }))}>
+          Use layer defaults
+        </button>
+      )}
+    </details>
   );
 }
 
@@ -269,7 +412,7 @@ function MarkerPanel({ project, m, onPalettes }: { project: Project; m: Marker; 
           paletteId={m.paletteId}
           onPick={(pal) => st.applyPalette(pal)}
           onMore={onPalettes}
-          note={m.kind === 'change' ? 'from here to the end of the section' : 'a flash on the hit'}
+          note={m.kind === 'change' ? 'from here to the next palette split' : 'on this hit only'}
         />
       )}
       <div className="field">
@@ -320,6 +463,7 @@ function MarkerPanel({ project, m, onPalettes }: { project: Project; m: Marker; 
           />
         </label>
       </div>
+      <DeskFields project={project} m={m} />
       <label className="field">
         <span className="label">Notes</span>
         <textarea
@@ -346,6 +490,8 @@ function SongPanel({ project, onBackup, onTapTempo }: { project: Project; onBack
   const edit = useStore((x) => x.edit);
   const lastBackupAt = useStore((s) => s.lastBackupAt);
   const fileLink = useStore((s) => s.fileLink);
+  const autoFile = useStore((s) => s.autoFile);
+  const autoState = useStore((s) => s.autoFileState);
   const st = useStore.getState();
   const nudge = needsBackup(project, lastBackupAt);
   return (
@@ -359,46 +505,51 @@ function SongPanel({ project, onBackup, onTapTempo }: { project: Project; onBack
         </div>
       </header>
       <AnalysisPanel project={project} onTapTempo={onTapTempo} />
-      <label className="field">
-        <span className="label">Song title</span>
-        <input
-          className="input"
-          value={project.title}
-          onChange={(e) => edit((p) => ({ ...p, title: e.target.value }), 'title')}
-          onBlur={st.endGesture}
-        />
-      </label>
-      <label className="field">
-        <span className="label">Artist</span>
-        <input
-          className="input"
-          value={project.artist ?? ''}
-          onChange={(e) => edit((p) => ({ ...p, artist: e.target.value || undefined }), 'artist')}
-          onBlur={st.endGesture}
-        />
-      </label>
-      <label className="field">
-        <span className="label">Overall feel</span>
-        <textarea
-          className="input"
-          rows={2}
-          value={project.feel ?? ''}
-          placeholder="e.g. Starts intimate and warm, opens up to huge white beams in the last chorus"
-          onChange={(e) => edit((p) => ({ ...p, feel: e.target.value || undefined }), 'feel')}
-          onBlur={st.endGesture}
-        />
-      </label>
-      <label className="field">
-        <span className="label">Notes</span>
-        <textarea
-          className="input"
-          rows={3}
-          value={project.notes ?? ''}
-          placeholder="Overall concept, venue, fixtures…"
-          onChange={(e) => edit((p) => ({ ...p, notes: e.target.value || undefined }), 'notes')}
-          onBlur={st.endGesture}
-        />
-      </label>
+      <details className="song-details">
+        <summary className="label">Title, artist and notes</summary>
+        <div className="panel-inner">
+        <label className="field">
+          <span className="label">Song title</span>
+          <input
+            className="input"
+            value={project.title}
+            onChange={(e) => edit((p) => ({ ...p, title: e.target.value }), 'title')}
+            onBlur={st.endGesture}
+          />
+        </label>
+        <label className="field">
+          <span className="label">Artist</span>
+          <input
+            className="input"
+            value={project.artist ?? ''}
+            onChange={(e) => edit((p) => ({ ...p, artist: e.target.value || undefined }), 'artist')}
+            onBlur={st.endGesture}
+          />
+        </label>
+        <label className="field">
+          <span className="label">Overall feel</span>
+          <textarea
+            className="input"
+            rows={2}
+            value={project.feel ?? ''}
+            placeholder="e.g. Starts intimate and warm, opens up to huge white beams in the last chorus"
+            onChange={(e) => edit((p) => ({ ...p, feel: e.target.value || undefined }), 'feel')}
+            onBlur={st.endGesture}
+          />
+        </label>
+        <label className="field">
+          <span className="label">Notes</span>
+          <textarea
+            className="input"
+            rows={3}
+            value={project.notes ?? ''}
+            placeholder="Overall concept, venue, fixtures…"
+            onChange={(e) => edit((p) => ({ ...p, notes: e.target.value || undefined }), 'notes')}
+            onBlur={st.endGesture}
+          />
+        </label>
+        </div>
+      </details>
       <div className={`backup ${nudge ? 'nudge' : ''}`}>
         <div>
           <strong>Project file</strong>
@@ -409,16 +560,23 @@ function SongPanel({ project, onBackup, onTapTempo }: { project: Project; onBack
                 ? `Last saved to a file ${new Date(lastBackupAt).toLocaleString()}`
                 : 'Not saved to a file yet'}
           </div>
-          {nudge && <div className="small">Changes are kept on this device, but browsers can clear storage. Save to a file now and then.</div>}
+          {fileLink && (
+            <label className="row small autosave-toggle">
+              <input type="checkbox" checked={autoFile} onChange={(e) => st.setAutoFile(e.target.checked)} />
+              <span>
+                Keep this file up to date
+                <span className="muted" data-testid="autosave-state">
+                  {autoState.busy ? ' · saving…' : autoState.error ? ` · couldn't save: ${autoState.error}` : ''}
+                </span>
+              </span>
+            </label>
+          )}
+          {nudge && <div className="small">Changes are kept on this device as you work, but browsers can clear storage. Save to a file now and then.</div>}
         </div>
         <button className={`btn ${nudge ? 'primary' : ''}`} onClick={onBackup}>
           Save
         </button>
       </div>
-      <p className="muted small">
-        Tip: tap a section in the top lane or a marker flag in the lane under the waveform to edit it. Close it (✕) to
-        come back here.
-      </p>
     </div>
   );
 }

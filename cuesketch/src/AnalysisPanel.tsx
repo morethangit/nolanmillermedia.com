@@ -99,10 +99,10 @@ export function AnalysisPanel(props: { project: Project; onTapTempo: () => void 
               Beat 1 is here
             </button>
             <button className="btn small" onClick={() => st.nudgeGrid(-0.01)} disabled={!a.beats.length} aria-label="Move grid 10 ms earlier">
-              Grid ← 10 ms
+              ← 10 ms
             </button>
             <button className="btn small" onClick={() => st.nudgeGrid(0.01)} disabled={!a.beats.length} aria-label="Move grid 10 ms later">
-              Grid → 10 ms
+              10 ms →
             </button>
           </div>
           {unaccepted > 0 && (

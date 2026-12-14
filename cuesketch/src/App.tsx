@@ -182,6 +182,7 @@ export function App() {
         l: s.toggleLoop,
         m: () => s.mark(engine.time - stampLag(e)),
         s: s.splitAtPlayhead,
+        p: () => s.splitPalette(),
         '[': () => s.jumpMarker(-1),
         ']': () => s.jumpMarker(1),
         ArrowLeft: () => s.skip(e.shiftKey ? -1 : -5),
@@ -224,13 +225,21 @@ export function App() {
         return;
       }
       const fn = keys[e.key.length === 1 ? e.key.toLowerCase() : e.key] ?? keys[e.key];
-      if (fn && !e.repeat) {
+      if (fn) {
         e.preventDefault();
-        fn();
+        if (!e.repeat) fn();
       }
     };
+    // Space on a focused button would also "press" it on key-up; it only plays and pauses.
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === ' ' && (e.target as HTMLElement).closest('button') && !(e.target as HTMLElement).closest('dialog')) e.preventDefault();
+    };
     addEventListener('keydown', onKey);
-    return () => removeEventListener('keydown', onKey);
+    addEventListener('keyup', onKeyUp);
+    return () => {
+      removeEventListener('keydown', onKey);
+      removeEventListener('keyup', onKeyUp);
+    };
   }, []);
 
   const nudge = needsBackup(project, lastBackupAt);
@@ -432,8 +441,9 @@ export function App() {
           onPointerDown={(e) => {
             if (e.button === 0) st.mark(engine.time - stampLag(e));
           }}
+          // Enter marks; Space never does (it's play/pause everywhere, even with Mark focused).
           onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
+            if (e.key === 'Enter') {
               e.preventDefault();
               st.mark();
             }

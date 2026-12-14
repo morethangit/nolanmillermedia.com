@@ -1,13 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { formatTime } from '../audio/clock';
 import { requestFrame, useFrame } from '../frame';
-import { effectiveLook, moveBoundary, sectionAt, setLook, updateMarker } from '../model/ops';
+import { effectiveLook, looksOf, moveBoundary, moveLookStart, sectionAt, setLook, updateMarker } from '../model/ops';
 import { sectionNames } from '../model/project';
 import type { Marker, MarkerLayer, Project } from '../model/types';
-import { LookStrip } from '../review/LookStrip';
 import { useStore } from '../store';
 import { mixerGains } from '../audio/stems';
-import { css, drawEnergy, drawGrid, drawIntensity, drawMarkers, drawRowLabel, drawRuler, drawSections, drawWave, markerColor, prepare } from './draw';
+import { css, drawEnergy, drawGrid, drawIntensity, drawPaletteLane, drawMarkers, drawRowLabel, drawRuler, drawSections, drawWave, markerColor, prepare } from './draw';
 import { clampView, timeToX, xToTime, zoomAt, type View } from './view';
 
 export const RULER = 22;
@@ -16,12 +15,13 @@ export const MARKERS = 34; // one row of markers
 export const ROW = 24; // each row when there are marker layers
 export const ENERGY = 44; // the intensity lane, drawn over the energy curve
 const MINI = 40;
-export const STEM = 22; // each stem lane
+export const STEM = 30; // each stem lane
+export const PAL = 30; // the palette lane
 
 /** The marker rows: the general row (layer null), then each shown layer. */
 type Row = { layer: MarkerLayer | null; markers: Marker[] };
 
-type Band = 'ruler' | 'sections' | 'wave' | 'markers' | 'energy';
+type Band = 'ruler' | 'sections' | 'wave' | 'stems' | 'markers' | 'energy' | 'palettes';
 
 /** Intensity for a y inside the lane, in steps of 5. */
 const levelAt = (y: number, band: { y: number; h: number }) => Math.max(0, Math.min(100, Math.round(((band.y + band.h - 2 - y) / (band.h - 6)) * 20) * 5));
@@ -35,7 +35,9 @@ type Gesture =
   | { kind: 'select'; anchor: number }
   | { kind: 'pinch'; d0: number; mid0: number; view0: View }
   | { kind: 'edge'; leftId: string; key: string }
-  | { kind: 'intensity'; id: string; key: string }
+  // which: the start point, the end point, or both (drag the middle of the line to move it up and down whole)
+  | { kind: 'intensity'; id: string; key: string; which: 'start' | 'end' | 'both'; a0: number; b0: number; y0: number }
+  | { kind: 'lookEdge'; id: string; key: string }
   | { kind: 'marker'; id: string; x0: number; t0: number; moved: boolean; key: string }
   | { kind: 'spanEnd'; id: string; key: string };
 
@@ -66,6 +68,13 @@ export function Timeline() {
   const stems = useMemo(() => (showStems && song.stemPeaks ? project.audio.stems.filter((x) => song.stemPeaks![x.id]) : []), [showStems, song.stemPeaks, project.audio.stems]);
   const stemsH = stems.length * STEM;
   const gains = useMemo(() => mixerGains(project.audio), [project.audio]);
+  const stemsRef = useRef(stems);
+  stemsRef.current = stems;
+  const activeLayer = useStore((s) => s.activeLayer);
+  const lookRegions = useMemo(() => {
+    const l = looksOf(project);
+    return l.map((r, i) => ({ id: r.id, start: r.start, end: l[i + 1]?.start ?? duration, palette: project.palettes.find((x) => x.id === r.paletteId) }));
+  }, [project.looks, project.sections, project.palettes, duration]);
 
   const boxRef = useRef<HTMLDivElement>(null);
   const miniBase = useRef<HTMLCanvasElement>(null);
@@ -89,19 +98,22 @@ export function Timeline() {
     const h = H();
     return {
       sections: { y: RULER, h: SECTIONS },
-      wave: { y: RULER + SECTIONS, h: h - RULER - SECTIONS - markersH - ENERGY - stemsH },
-      stems: { y: h - markersH - ENERGY - stemsH, h: stemsH },
-      markers: { y: h - markersH - ENERGY, h: markersH },
-      energy: { y: h - ENERGY, h: ENERGY },
+      wave: { y: RULER + SECTIONS, h: h - RULER - SECTIONS - markersH - ENERGY - PAL - stemsH },
+      stems: { y: h - markersH - ENERGY - PAL - stemsH, h: stemsH },
+      markers: { y: h - markersH - ENERGY - PAL, h: markersH },
+      energy: { y: h - ENERGY - PAL, h: ENERGY },
+      palettes: { y: h - PAL, h: PAL },
     };
   };
   const bandAt = (y: number): Band => {
     const b = bands();
     if (y < RULER) return 'ruler';
     if (y < b.wave.y) return 'sections';
-    if (y < b.markers.y) return 'wave'; // stem lanes act like the waveform
+    if (y < b.stems.y) return 'wave';
+    if (y < b.markers.y) return 'stems';
     if (y < b.energy.y) return 'markers';
-    return 'energy';
+    if (y < b.palettes.y) return 'energy';
+    return 'palettes';
   };
 
   const rowBand = (i: number) => {
@@ -125,7 +137,9 @@ export function Timeline() {
     ctx.fillStyle = css('--line');
     ctx.fillRect(0, b.wave.y + b.wave.h / 2, width, 1);
     ctx.fillRect(0, b.markers.y, width, 1);
+    if (project.audio.stems.length && !gains.mix) ctx.globalAlpha = 0.45;
     drawWave(ctx, song.peaks, view, width, b.wave.y + 4, b.wave.h - 8, css('--wave'));
+    ctx.globalAlpha = 1;
     const a = project.analysis;
     if (a?.beats.length) drawGrid(ctx, a.beats, a.downbeats ?? [], project.downbeatOffset, view, width, b.wave);
     stems.forEach((st, i) => {
@@ -133,15 +147,39 @@ export function Timeline() {
       ctx.fillStyle = css('--line');
       ctx.globalAlpha = 0.6;
       ctx.fillRect(0, y, width, 1);
-      ctx.globalAlpha = gains[st.id] ? 0.9 : 0.25;
+      const on = !!gains[st.id];
+      if (on) {
+        ctx.globalAlpha = 0.1;
+        ctx.fillStyle = st.color;
+        ctx.fillRect(0, y + 1, width, STEM - 1);
+      }
+      ctx.globalAlpha = on ? 0.95 : 0.22;
       drawWave(ctx, song.stemPeaks![st.id]!, view, width, y + 2, STEM - 3, st.color);
       ctx.globalAlpha = 1;
-      drawRowLabel(ctx, st.label, st.color, { y, h: STEM });
+      drawRowLabel(ctx, `${st.label}${on ? '' : ' (off)'}`, on ? st.color : css('--muted'), { y, h: STEM });
     });
     ctx.fillStyle = css('--line');
     ctx.fillRect(0, b.energy.y, width, 1);
     if (a?.energy.values.length) drawEnergy(ctx, a.energy, view, width, b.energy);
-    drawIntensity(ctx, project.sections, (x) => effectiveLook(project.sections, x).intensity, view, width, b.energy);
+    drawIntensity(ctx, project.sections, (x) => effectiveLook(project.sections, x), view, width, b.energy, selected?.kind === 'section' ? selected.id : undefined);
+    ctx.fillStyle = css('--line');
+    ctx.fillRect(0, b.palettes.y, width, 1);
+    drawPaletteLane(ctx, lookRegions, view, width, b.palettes);
+    // The full mix's on/off tag, when there are stems to switch to.
+    if (project.audio.stems.length) {
+      const on = !!gains.mix;
+      ctx.font = '600 10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.textBaseline = 'middle';
+      const label = on ? 'Full mix: on' : 'Full mix: off';
+      const tw = ctx.measureText(label).width + 18;
+      ctx.fillStyle = css('--panel');
+      ctx.globalAlpha = 0.85;
+      ctx.fillRect(2, b.wave.y + 2, tw, 16);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = on ? css('--wave') : css('--muted');
+      ctx.fillRect(6, b.wave.y + 7, 6, 6);
+      ctx.fillText(label, 15, b.wave.y + 10);
+    }
     rows.forEach((r, i) => {
       const rb = rowBand(i);
       if (i > 0) {
@@ -151,7 +189,16 @@ export function Timeline() {
         ctx.globalAlpha = 1;
       }
       drawMarkers(ctx, r.markers, view, width, rb, { y: b.wave.y, h: b.wave.h }, layerMap);
-      if (rows.length > 1) drawRowLabel(ctx, r.layer?.name ?? 'Markers', r.layer?.color ?? css('--muted'), rb);
+      const active = (r.layer?.id ?? null) === activeLayer;
+      if (rows.length > 1 && active) {
+        ctx.globalAlpha = 0.09;
+        ctx.fillStyle = r.layer?.color ?? css('--text');
+        ctx.fillRect(0, rb.y + 1, width, rb.h - 1);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = r.layer?.color ?? css('--muted');
+        ctx.fillRect(0, rb.y + 1, 3, rb.h - 1);
+      }
+      if (rows.length > 1) drawRowLabel(ctx, `${active ? '● ' : ''}${r.layer?.name ?? 'Markers'}`, r.layer?.color ?? css('--muted'), rb);
     });
     ctx.fillStyle = css('--muted');
     ctx.font = '12px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
@@ -159,7 +206,7 @@ export function Timeline() {
     if (!project.sections.length) ctx.fillText('Sections: press Split (S) at the start of each part', 8, b.sections.y + b.sections.h / 2);
     if (!project.markers.length) ctx.fillText('Markers: tap Mark (M) on hits while it plays', 8, b.markers.y + b.markers.h / 2);
     if (!project.sections.length) ctx.fillText(a?.energy.values.length ? 'Intensity: add sections, then drag here to set each one' : 'Intensity and energy', 8, b.energy.y + b.energy.h / 2);
-  }, [song, project.sections, rows, layerMap, project.analysis, project.downbeatOffset, names, view, width, theme, duration, markersH, stems, stemsH, gains]);
+  }, [song, project.sections, rows, layerMap, project.analysis, project.downbeatOffset, names, view, width, theme, duration, markersH, stems, stemsH, gains, lookRegions, activeLayer, selected, project.audio.stems.length]);
 
   useEffect(() => {
     const ctx = prepare(miniBase.current!, width, MINI);
@@ -220,6 +267,16 @@ export function Timeline() {
           ctx.fillRect(x - 1, b.wave.y, 2, b.wave.h);
         }
       }
+      if (selected?.kind === 'look') {
+        const r = lookRegions.find((x) => x.id === selected.id);
+        if (r) {
+          const a = timeToX(v, r.start);
+          const z = timeToX(v, r.end);
+          ctx.strokeStyle = css('--text');
+          ctx.lineWidth = 2;
+          ctx.strokeRect(a + 1, b.palettes.y + 1, z - a - 2, b.palettes.h - 2);
+        }
+      }
       if (hoverX.current !== null) {
         ctx.fillStyle = css('--muted');
         ctx.fillRect(hoverX.current, RULER, 1, h - RULER);
@@ -254,7 +311,7 @@ export function Timeline() {
       m.fillStyle = css('--playhead');
       m.fillRect(Math.round(t * k) - 1, 0, 2, MINI);
     },
-    [width, selection, loopOn, theme, view, song, selected, project.sections, project.markers, rows, layerMap, markersH],
+    [width, selection, loopOn, theme, view, song, selected, project.sections, project.markers, rows, layerMap, markersH, lookRegions, stemsH],
   );
 
   useEffect(() => {
@@ -339,6 +396,21 @@ export function Timeline() {
     return { kind: 'pending', x, y, timer, onTap };
   }
 
+  function applyIntensity(g: Extract<Gesture, { kind: 'intensity' }>, y: number) {
+    const s = useStore.getState();
+    const band = bands().energy;
+    const v = levelAt(y, band);
+    const clamp5 = (n: number) => Math.max(0, Math.min(100, Math.round(n / 5) * 5));
+    const patch =
+      g.which === 'start' ? { intensity: v, intensityEnd: g.b0 }
+      : g.which === 'end' ? { intensity: g.a0, intensityEnd: v }
+      : (() => {
+          const d = v - levelAt(g.y0, band);
+          return { intensity: clamp5(g.a0 + d), intensityEnd: clamp5(g.b0 + d) };
+        })();
+    s.edit((p) => setLook(p, [g.id], patch), g.key);
+  }
+
   function onDown(e: React.PointerEvent) {
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     const { x, y } = local(e);
@@ -367,6 +439,30 @@ export function Timeline() {
       gesture.current = pending(x, y, () => s.select(sec ? { kind: 'section', id: sec.id } : null));
       return;
     }
+    if (band === 'stems') {
+      const st = stemsRef.current[Math.floor((y - bands().stems.y) / STEM)];
+      gesture.current = pending(x, y, () => st && s.toggleTrack(st.id));
+      return;
+    }
+    if (band === 'wave' && p.audio.stems.length && x < 110 && y < bands().wave.y + 20) {
+      gesture.current = pending(x, y, () => s.toggleTrack('mix'));
+      return;
+    }
+    if (band === 'palettes') {
+      const v = s.view;
+      const lane = looksOf(p);
+      const tol = touch ? 16 : 6;
+      const edge = lane.find((r) => r.start > 0 && Math.abs(timeToX(v, r.start) - x) <= tol);
+      if (edge && (!touch || (s.selected?.kind === 'look' && s.selected.id === edge.id))) {
+        gesture.current = { kind: 'lookEdge', id: edge.id, key: `lookEdge${gid}` };
+        return;
+      }
+      const t = timeAt(x);
+      let hit = lane[0]!;
+      for (const r of lane) if (r.start <= t) hit = r;
+      gesture.current = pending(x, y, () => s.select({ kind: 'look', id: hit.id }));
+      return;
+    }
     if (band === 'energy') {
       const sec = sectionAt(p.sections, timeAt(x));
       if (!sec) return void (gesture.current = { kind: 'idle' });
@@ -377,8 +473,16 @@ export function Timeline() {
         return;
       }
       s.select({ kind: 'section', id: sec.id });
-      gesture.current = { kind: 'intensity', id: sec.id, key: `intensity${gid}` };
-      s.edit((q) => setLook(q, [sec.id], { intensity: levelAt(y, bands().energy) }), gesture.current.key);
+      // Near the start: the start point. Near the end: the end point. In between: the whole line.
+      const v = s.view;
+      const x0 = timeToX(v, sec.start);
+      const x1 = timeToX(v, sec.end);
+      const reach = Math.min(Math.max(14, (x1 - x0) * 0.3), (x1 - x0) / 2);
+      const which = x - x0 <= reach ? 'start' : x1 - x <= reach ? 'end' : 'both';
+      const l = effectiveLook(p.sections, sec);
+      const g: Gesture = { kind: 'intensity', id: sec.id, key: `intensity${gid}`, which, a0: l.intensity, b0: l.intensityEnd, y0: y };
+      gesture.current = g;
+      if (which !== 'both') applyIntensity(g, y);
       return;
     }
     if (band === 'markers') {
@@ -403,12 +507,15 @@ export function Timeline() {
         gesture.current = { kind: 'marker', id, x0: x, t0: m.time, moved: false, key: `marker${gid}` };
         return;
       }
+      // A tap on an empty spot in a row also makes that row's layer the one Mark adds to.
+      const row = rowsRef.current[rowAt(y)];
       gesture.current = pending(x, y, () => {
         if (id) s.select({ kind: 'marker', id });
         else {
           s.select(null);
           s.seek(timeAt(x));
         }
+        if (row && rowsRef.current.length > 1) s.setActiveLayer(row.layer?.id ?? null);
       });
       return;
     }
@@ -445,6 +552,8 @@ export function Timeline() {
         : band === 'markers' && spanAt(x, y, false)?.part === 'end' ? 'ew-resize'
         : band === 'markers' && spanAt(x, y, false) ? 'grab'
         : band === 'energy' ? (sectionAt(p.sections, timeAt(x)) ? 'ns-resize' : 'default')
+        : band === 'palettes' && looksOf(p).some((r) => r.start > 0 && Math.abs(timeToX(s.view, r.start) - x) <= 6) ? 'ew-resize'
+        : band === 'palettes' || band === 'stems' ? 'pointer'
         : band === 'sections' || band === 'markers' ? 'pointer'
         : 'text';
       requestFrame();
@@ -473,11 +582,12 @@ export function Timeline() {
         requestFrame();
         break;
       }
-      case 'intensity': {
-        const v = levelAt(y, bands().energy);
-        s.edit((p) => setLook(p, [g.id], { intensity: v }), g.key);
+      case 'intensity':
+        applyIntensity(g, y);
         break;
-      }
+      case 'lookEdge':
+        s.edit((p) => moveLookStart(p, g.id, s.snapT(timeAt(x), 'edge', e.altKey)), g.key);
+        break;
       case 'edge':
         s.edit((p) => moveBoundary(p, g.leftId, s.snapT(timeAt(x), 'edge', e.altKey)), g.key);
         break;
@@ -520,6 +630,9 @@ export function Timeline() {
     } else if (g.kind === 'spanEnd') {
       s.select({ kind: 'marker', id: g.id });
       s.endGesture();
+    } else if (g.kind === 'lookEdge') {
+      s.select({ kind: 'look', id: g.id });
+      s.endGesture();
     } else if (g.kind === 'edge' || g.kind === 'intensity') {
       s.endGesture();
     }
@@ -547,7 +660,7 @@ export function Timeline() {
         <canvas ref={miniBase} />
         <canvas ref={miniTop} className="top" data-testid="minimap" onPointerDown={miniSeek} onPointerMove={miniSeek} />
       </div>
-      <div className="stage" style={markersH > MARKERS || stemsH ? { height: `calc(var(--stage-h) + ${markersH - MARKERS + stemsH}px)` } : undefined} aria-label="Timeline: sections, waveform, markers and intensity">
+      <div className="stage" style={{ height: `calc(var(--stage-h) + ${markersH - MARKERS + stemsH + PAL}px)` }} aria-label="Timeline: sections, waveform, stems, markers, intensity and palettes">
         <canvas ref={base} />
         <canvas
           ref={top}
@@ -560,7 +673,6 @@ export function Timeline() {
           onPointerLeave={onLeave}
         />
       </div>
-      <LookStrip />
     </div>
   );
 }

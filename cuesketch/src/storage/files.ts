@@ -96,6 +96,41 @@ export async function saveLinked(doc: ProjectDoc): Promise<FileLink | null> {
   return finish(doc, link.handle, link.folder);
 }
 
+let autoWorker: Worker | null = null;
+let autoSeq = 0;
+
+/** Pack and write in a worker; falls back to this thread where workers can't write files. */
+async function writeInWorker(h: FileHandle, doc: ProjectDoc): Promise<void> {
+  if (typeof Worker === 'undefined') return write(h, await bundleBytes(doc));
+  autoWorker ??= new Worker(new URL('./autosave.worker.ts', import.meta.url), { type: 'module' });
+  const w = autoWorker;
+  const id = ++autoSeq;
+  await new Promise<void>((resolve, reject) => {
+    const on = (e: MessageEvent<{ id: number; ok: boolean; error?: string }>) => {
+      if (e.data.id !== id) return;
+      w.removeEventListener('message', on);
+      if (e.data.ok) resolve();
+      else reject(new Error(e.data.error ?? 'Write failed'));
+    };
+    w.addEventListener('message', on);
+    w.postMessage({ id, handle: h, doc });
+  });
+}
+
+/**
+ * Autosave to the project's file, but only if it has one and the browser already lets us write it: never asks for
+ * permission (that needs a click). Null when there's nothing to do.
+ */
+export async function autosaveLinked(doc: ProjectDoc): Promise<FileLink | null> {
+  const link = await getLink(doc.id);
+  if (!link) return null;
+  if (link.handle.queryPermission && (await link.handle.queryPermission({ mode: 'readwrite' })) !== 'granted') return null;
+  await writeInWorker(link.handle, doc);
+  const next: FileLink = { ...link, savedAt: new Date().toISOString() };
+  await setLink(doc.id, next);
+  return next;
+}
+
 /** Ask where, write, and make that the project's file. Null if the user cancelled. */
 export async function saveAs(doc: ProjectDoc): Promise<FileLink | null> {
   let h: FileHandle;

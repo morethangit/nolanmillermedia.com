@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { strFromU8, unzipSync } from 'fflate';
 import { wav } from './fixtures';
 
 // The real pickers need a person; stand them in with files in the page's private storage (OPFS).
@@ -76,4 +77,43 @@ test('Save writes one file and keeps updating it; Save to folder; Open recent', 
   await expect.poll(async () => (await state(page)).link).toBe('tone-20s-44100.cuesketch');
   const after = await page.evaluate(() => (globalThis as unknown as { __store: { getState(): { library: unknown[] } } }).__store.getState().library.length);
   expect(after).toBe(before);
+});
+
+test('once saved, the file keeps itself up to date in the background', async ({ page }) => {
+  test.setTimeout(90_000);
+  await fakePickers(page);
+  await page.goto('/');
+  await page.getByTestId('file-input').setInputFiles(wav(20));
+  await expect(page.getByTestId('bpm')).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press('Control+s');
+  await expect.poll(async () => (await state(page)).link).toBe('tone-20s-44100.cuesketch');
+  const modified = () =>
+    page.evaluate(async () => {
+      const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('picked');
+      return (await (await d.getFileHandle('tone-20s-44100.cuesketch')).getFile()).lastModified;
+    });
+  const projectJson = () =>
+    page
+      .evaluate(async () => {
+        const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('picked');
+        const f = await (await d.getFileHandle('tone-20s-44100.cuesketch')).getFile();
+        let b = '';
+        for (const x of new Uint8Array(await f.arrayBuffer())) b += String.fromCharCode(x);
+        return btoa(b);
+      })
+      .then((b64) => strFromU8(unzipSync(new Uint8Array(Buffer.from(b64, 'base64')), { filter: (x) => x.name === 'project.json' })['project.json']!));
+  const before = await modified();
+  // The file follows a few seconds after the last edit, at most every 10 s.
+  await page.evaluate(() => (globalThis as unknown as { __store: { getState(): { edit(fn: (p: any) => any): void; endGesture(): void } } }).__store.getState().edit((p: any) => ({ ...p, title: 'Autosaved title' })));
+  await expect(page.getByText('Keep this file up to date')).toBeVisible();
+  await expect.poll(modified, { timeout: 30_000 }).toBeGreaterThan(before);
+  expect(await projectJson()).toContain('Autosaved title');
+  expect(await page.evaluate(() => (globalThis as any).__store.getState().autoFileState.error ?? null)).toBeNull();
+  await expect(page.locator('.save-btn').and(page.getByRole('button', { name: 'Save', exact: true }))).toBeVisible();
+
+  // Turned off, edits stay on the device only.
+  await page.getByRole('checkbox', { name: 'Keep this file up to date' }).uncheck();
+  await page.evaluate(() => (globalThis as unknown as { __store: { getState(): { edit(fn: (p: any) => any): void } } }).__store.getState().edit((p: any) => ({ ...p, title: 'Not in the file' })));
+  await page.waitForTimeout(6000);
+  expect(await projectJson()).not.toContain('Not in the file');
 });

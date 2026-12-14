@@ -1,4 +1,4 @@
-import { SCHEMA, type MarkerKind, type Project, type ProjectDoc, type Section, type SectionLabel, type SongDoc } from './types';
+import { SCHEMA, type MarkerKind, type Project, type ProjectDoc, type LookRegion, type Section, type SectionLabel, type SongDoc } from './types';
 import type { AssetRef } from '../storage/assets';
 
 export const uid = (): string =>
@@ -56,6 +56,7 @@ export function newSong(mix?: AssetRef, title?: string): SongDoc {
     audio: { ...(mix ? { mix } : {}), stems: [] },
     sections: [],
     markers: [],
+    looks: [{ id: uid(), start: 0 }],
   };
 }
 
@@ -107,6 +108,7 @@ export function mergeView(doc: ProjectDoc, v: Project): ProjectDoc {
     ...(v.analysis ? { analysis: v.analysis } : {}),
     sections: v.sections,
     markers: v.markers,
+    ...(v.looks ? { looks: v.looks } : {}),
     ...(v.feel !== undefined ? { feel: v.feel } : {}),
     ...(v.notes !== undefined ? { notes: v.notes } : {}),
   };
@@ -132,6 +134,27 @@ export function newProject(mix: AssetRef): Project {
 /** Every audio asset a project uses. */
 export function projectAssets(doc: ProjectDoc): AssetRef[] {
   return doc.songs.flatMap((s) => [s.audio.mix, ...s.audio.stems.map((x) => x.asset)]).filter((a): a is AssetRef => !!a);
+}
+
+/**
+ * Palettes used to be set per section. Turn those into palette-lane stretches: one wherever the palette changes,
+ * following linked repeats; one empty stretch if no section had one.
+ */
+export function looksFromSections(sections: Section[]): LookRegion[] {
+  const byId = new Map(sections.map((s) => [s.id, s]));
+  const pal = (s: Section) => {
+    let r = s;
+    for (let i = 0; r.linkedTo && byId.has(r.linkedTo) && i < 20; i++) r = byId.get(r.linkedTo)!;
+    return r.paletteId;
+  };
+  const out: LookRegion[] = [];
+  for (const s of [...sections].sort((a, b) => a.start - b.start)) {
+    const id = pal(s);
+    if (!id) continue;
+    if (out.length && out[out.length - 1]!.paletteId === id) continue;
+    out.push({ id: uid(), start: out.length ? s.start : 0, paletteId: id });
+  }
+  return out.length ? out : [{ id: uid(), start: 0 }];
 }
 
 export function newSection(label: SectionLabel, start: number, end: number): Section {
@@ -212,6 +235,7 @@ export function migrate(raw: unknown): ProjectDoc {
       downbeatOffset: s.downbeatOffset ?? 0,
       audio: { ...s.audio, stems: s.audio?.stems ?? [] },
       sections: s.sections.map((x) => ({ ...x, themeIds: x.themeIds ?? [], intensity: x.intensity ?? 50, accepted: x.accepted ?? true })),
+      looks: Array.isArray(s.looks) && s.looks.length ? s.looks : looksFromSections(s.sections ?? []),
     } as SongDoc;
   });
   for (const s of songs) for (const k of Object.keys(s) as (keyof SongDoc)[]) if (s[k] === undefined) delete s[k];

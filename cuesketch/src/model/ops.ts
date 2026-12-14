@@ -6,7 +6,8 @@
 // current so exports can say "Chorus 1 + 3.2 s".
 import { clamp } from '../audio/clock';
 import { LABEL_COLORS, newSection, uid } from './project';
-import type { Marker, MarkerKind, MarkerLayer, Palette, PaletteRole, Project, Section, SectionLabel, Theme } from './types';
+import type { LookRegion, Marker, MarkerKind, MarkerLayer, Palette, PaletteRole, Project, Section, SectionLabel, Theme } from './types';
+import { looksFromSections } from './project';
 
 export const MIN_SECTION = 0.25;
 
@@ -131,7 +132,7 @@ export function linkSection(p: Project, id: string, to: string | null): Project 
   if (!to && cur?.linkedTo) {
     // Unlinking: start from the shared look, then it can diverge.
     const r = rootOf(p.sections, id);
-    return updateSection(p, id, { linkedTo: undefined, paletteId: r.paletteId, themeIds: [...r.themeIds], intensity: r.intensity });
+    return updateSection(p, id, { linkedTo: undefined, themeIds: [...r.themeIds], intensity: r.intensity, ...(r.intensityEnd !== undefined ? { intensityEnd: r.intensityEnd } : {}) });
   }
   return updateSection(p, id, { linkedTo: to ?? undefined });
 }
@@ -147,10 +148,84 @@ export function rootOf(sections: Section[], id: string): Section {
   return s;
 }
 
-/** The palette/themes/intensity a section actually uses, following its link. */
-export function effectiveLook(sections: Section[], s: Section): Pick<Section, 'paletteId' | 'themeIds' | 'intensity'> {
+/** The themes and intensity a section actually uses, following its link. `intensityEnd` is always filled in. */
+export function effectiveLook(sections: Section[], s: Section): { themeIds: string[]; intensity: number; intensityEnd: number } {
   const r = s.linkedTo ? rootOf(sections, s.id) : s;
-  return { paletteId: r.paletteId, themeIds: r.themeIds, intensity: r.intensity };
+  return { themeIds: r.themeIds, intensity: r.intensity, intensityEnd: r.intensityEnd ?? r.intensity };
+}
+
+/** Planned intensity at time t: a straight line from the section's start point to its end point. */
+export function intensityAt(sections: Section[], t: number): number {
+  const s = sectionAt(sections, t);
+  if (!s) return 0;
+  const l = effectiveLook(sections, s);
+  const f = s.end > s.start ? clamp((t - s.start) / (s.end - s.start), 0, 1) : 0;
+  return Math.round(l.intensity + (l.intensityEnd - l.intensity) * f);
+}
+
+/** "40%" for a flat section, "40→80%" for a ramp. */
+export function intensityText(l: { intensity: number; intensityEnd: number }): string {
+  return l.intensity === l.intensityEnd ? `${l.intensity}%` : `${l.intensity}→${l.intensityEnd}%`;
+}
+
+// ── Palette lane ──────────────────────────────────────────────────────────
+
+/** The song's palette stretches in time order (made from old per-section palettes if the song predates the lane). */
+export function looksOf(p: Pick<Project, 'looks' | 'sections'>): LookRegion[] {
+  const l = p.looks?.length ? p.looks : looksFromSections(p.sections);
+  return [...l].sort((a, b) => a.start - b.start);
+}
+
+/** The stretch playing at t, with where it ends (Infinity for the last). */
+export function lookRegionAt(p: Pick<Project, 'looks' | 'sections'>, t: number): { region: LookRegion; end: number; index: number } {
+  const l = looksOf(p);
+  let i = 0;
+  for (let j = 0; j < l.length; j++) if (l[j]!.start <= t + 1e-6) i = j;
+  return { region: l[i]!, end: l[i + 1]?.start ?? Infinity, index: i };
+}
+
+/** Split the stretch at t in two; the new one (from t on) keeps the same palette. */
+export function splitLook(p: Project, t: number): { project: Project; id: string } {
+  const l = looksOf(p);
+  const { region } = lookRegionAt(p, t);
+  if (l.some((r) => Math.abs(r.start - t) < MIN_SECTION) || t <= MIN_SECTION) return { project: { ...p, looks: l }, id: region.id };
+  const r: LookRegion = { id: uid(), start: t, ...(region.paletteId ? { paletteId: region.paletteId } : {}) };
+  return { project: { ...p, looks: [...l, r].sort((a, b) => a.start - b.start) }, id: r.id };
+}
+
+/** Remove a stretch: the one before it grows over it (the first one's neighbour takes over from 0). */
+export function removeLook(p: Project, id: string): Project {
+  const l = looksOf(p);
+  if (l.length < 2) return p;
+  const i = l.findIndex((r) => r.id === id);
+  if (i < 0) return p;
+  if (i === 0) {
+    const rest = l.slice(1);
+    rest[0] = { ...rest[0]!, start: 0 };
+    return { ...p, looks: rest };
+  }
+  return { ...p, looks: l.filter((r) => r.id !== id) };
+}
+
+/** Move where a stretch starts, between its neighbours. The first always starts at 0. */
+export function moveLookStart(p: Project, id: string, t: number): Project {
+  const l = looksOf(p);
+  const i = l.findIndex((r) => r.id === id);
+  if (i <= 0) return p;
+  const lo = l[i - 1]!.start + MIN_SECTION;
+  const hi = (l[i + 1]?.start ?? Infinity) - MIN_SECTION;
+  return { ...p, looks: l.map((r, j) => (j === i ? { ...r, start: clamp(t, lo, hi) } : r)) };
+}
+
+export function setLookPalette(p: Project, ids: string[], paletteId: string | undefined): Project {
+  return {
+    ...p,
+    looks: looksOf(p).map((r) => {
+      if (!ids.includes(r.id)) return r;
+      const { paletteId: _old, ...rest } = r;
+      return paletteId ? { ...rest, paletteId } : rest;
+    }),
+  };
 }
 
 function unlinkFrom(secs: Section[], goneId: string): Section[] {
@@ -189,7 +264,7 @@ export function prevMarker(markers: Marker[], t: number): Marker | undefined {
 
 // ── Looks: palettes, themes, intensity ───────────────────────────────────
 
-export type LookPatch = Partial<Pick<Section, 'paletteId' | 'themeIds' | 'intensity'>>;
+export type LookPatch = Partial<Pick<Section, 'themeIds' | 'intensity' | 'intensityEnd'>>;
 
 /** Set the look of sections. A linked section edits the look it shares (its root), so all repeats follow. */
 export function setLook(p: Project, ids: string[], patch: LookPatch | ((s: Section) => LookPatch)): Project {
@@ -211,7 +286,7 @@ export function deletePalette(p: Project, id: string): Project {
   return {
     ...p,
     palettes: p.palettes.filter((x) => x.id !== id),
-    sections: p.sections.map((s) => (s.paletteId === id ? { ...s, paletteId: undefined } : s)),
+    looks: looksOf(p).map((r) => (r.paletteId === id ? { id: r.id, start: r.start } : r)),
     markers: p.markers.map((m) => (m.paletteId === id ? { ...m, paletteId: undefined } : m)),
   };
 }
@@ -251,9 +326,11 @@ const FLASH_SEC = 0.25;
 /** What the plan says the stage looks like at time t: the section's look, overridden by change markers. */
 export function lookAt(p: Project, t: number): LookNow {
   const section = sectionAt(p.sections, t);
-  const look = section ? effectiveLook(p.sections, section) : { paletteId: undefined, themeIds: [], intensity: 0 };
-  let paletteId = look.paletteId;
-  // The latest look-change marker with a palette inside this section wins.
+  const look = section ? effectiveLook(p.sections, section) : { themeIds: [] as string[] };
+  const lane = lookRegionAt(p, t).region;
+  let paletteId = lane.paletteId;
+  // The latest look-change marker with a palette inside this palette stretch wins.
+  const from = lane.start;
   let best = -Infinity;
   let flash: Palette | undefined;
   for (const m of p.markers) {
@@ -262,7 +339,7 @@ export function lookAt(p: Project, t: number): LookNow {
       if (t - m.time <= (m.duration ?? FLASH_SEC)) flash = p.palettes.find((x) => x.id === m.paletteId);
       continue;
     }
-    if (m.kind === 'change' && m.time > best && (!section || m.time >= section.start)) {
+    if (m.kind === 'change' && m.time > best && m.time >= from) {
       best = m.time;
       paletteId = m.paletteId;
     }
@@ -271,7 +348,7 @@ export function lookAt(p: Project, t: number): LookNow {
     section,
     palette: p.palettes.find((x) => x.id === paletteId),
     themes: look.themeIds.map((id) => p.themes.find((x) => x.id === id)).filter((x): x is Theme => !!x),
-    intensity: look.intensity,
+    intensity: intensityAt(p.sections, t),
     flash,
   };
 }
@@ -303,7 +380,7 @@ export function replacePalette(p: Project, oldId: string, pal: Palette): Project
   return {
     ...p,
     palettes: palettes.filter((x, i, a) => a.findIndex((y) => y.id === x.id) === i),
-    sections: p.sections.map((s) => (s.paletteId === oldId ? { ...s, paletteId: pal.id } : s)),
+    looks: looksOf(p).map((r) => (r.paletteId === oldId ? { ...r, paletteId: pal.id } : r)),
     markers: p.markers.map((m) => (m.paletteId === oldId ? { ...m, paletteId: pal.id } : m)),
   };
 }

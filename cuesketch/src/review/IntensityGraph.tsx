@@ -17,7 +17,7 @@ const ROLES: { role: PaletteRole; name: string }[] = [
 const KEY = 'cuesketch.intensityPanel';
 
 /**
- * The whole song's planned intensity as steps over the analysed energy curve, with markers along the bottom.
+ * The whole song's planned intensity (a ramp per section) over the analysed energy curve, with markers along the bottom.
  * Drawn in a 1000-wide box stretched to fit, so the same picture works on screen and on paper.
  */
 export function IntensityGraph(props: { project: Project; duration: number; height?: number; playheadRef?: React.Ref<SVGLineElement>; grid?: boolean }) {
@@ -40,8 +40,11 @@ export function IntensityGraph(props: { project: Project; duration: number; heig
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.analysis, duration, H]);
 
-  const steps = p.sections.map((s) => ({ s, v: effectiveLook(p.sections, s).intensity }));
-  const line = steps.map(({ s, v }) => `${x(s.start).toFixed(1)},${y(v).toFixed(1)} ${x(s.end).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  const steps = p.sections.map((s) => {
+    const l = effectiveLook(p.sections, s);
+    return { s, a: l.intensity, b: l.intensityEnd };
+  });
+  const line = steps.map(({ s, a, b }) => `${x(s.start).toFixed(1)},${y(a).toFixed(1)} ${x(s.end).toFixed(1)},${y(b).toFixed(1)}`).join(' ');
   const layers = new Map(p.layers.map((l) => [l.id, l]));
 
   return (
@@ -49,8 +52,13 @@ export function IntensityGraph(props: { project: Project; duration: number; heig
       {(props.grid ?? true) &&
         [25, 50, 75].map((v) => <line key={v} x1="0" x2={W} y1={y(v)} y2={y(v)} className="ig-grid" vectorEffect="non-scaling-stroke" />)}
       {energy && <polygon points={energy} className="ig-energy" />}
-      {steps.map(({ s, v }) => (
-        <rect key={s.id} x={x(s.start)} width={Math.max(0, x(s.end) - x(s.start))} y={y(v)} height={bottom - y(v)} fill={s.color} opacity={s.accepted ? 0.35 : 0.15} />
+      {steps.map(({ s, a, b }) => (
+        <polygon
+          key={s.id}
+          points={`${x(s.start).toFixed(1)},${bottom} ${x(s.start).toFixed(1)},${y(a).toFixed(1)} ${x(s.end).toFixed(1)},${y(b).toFixed(1)} ${x(s.end).toFixed(1)},${bottom}`}
+          fill={s.color}
+          opacity={s.accepted ? 0.35 : 0.15}
+        />
       ))}
       {line && <polyline points={line} className="ig-line" vectorEffect="non-scaling-stroke" />}
       {p.sections.slice(1).map((s) => (
@@ -99,7 +107,8 @@ export function IntensityPanel() {
   );
 
   const peak = project.sections.reduce<{ name: string; v: number } | null>((best, s) => {
-    const v = effectiveLook(project.sections, s).intensity;
+    const l = effectiveLook(project.sections, s);
+    const v = Math.max(l.intensity, l.intensityEnd);
     return !best || v > best.v ? { name: names.get(s.id) ?? '', v } : best;
   }, null);
 
@@ -129,7 +138,7 @@ export function IntensityPanel() {
       {open && (
         <>
           <div className="ip-graph" data-testid="intensity-graph" onPointerDown={seek} onPointerMove={seek}>
-            <IntensityGraph project={project} duration={duration} playheadRef={ph} />
+            <IntensityGraph project={project} duration={duration} playheadRef={ph} height={80} />
           </div>
           <p className="ip-caption small">
             {project.sections.length ? (

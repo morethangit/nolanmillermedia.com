@@ -280,34 +280,120 @@ export function drawEnergy(ctx: CanvasRenderingContext2D, energy: { hopSec: numb
   ctx.fill();
 }
 
-/** Each section's planned intensity (0–100) as a level line over the energy curve. */
+/**
+ * Each section's planned intensity (0–100) as a line from its start point to its end point over the energy curve:
+ * flat for a steady section, sloped for a build or a drop. Points are drawn where they can be grabbed.
+ */
 export function drawIntensity(
   ctx: CanvasRenderingContext2D,
   sections: Section[],
-  level: (s: Section) => number,
+  level: (s: Section) => { intensity: number; intensityEnd: number },
   view: View,
   w: number,
   band: { y: number; h: number },
+  selectedId?: string,
 ) {
-  const top = band.y + 4;
-  const span = band.h - 6;
+  const top = band.y + 5;
+  const span = band.h - 10;
+  const yOf = (v: number) => top + span * (1 - v / 100);
+  const bottom = band.y + band.h;
   ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
   ctx.textBaseline = 'top';
   for (const s of sections) {
     const x0 = timeToX(view, s.start);
     const x1 = timeToX(view, s.end);
     if (x1 < 0 || x0 > w) continue;
-    const v = level(s);
-    const y = top + span * (1 - v / 100);
+    const { intensity: a, intensityEnd: b } = level(s);
+    const ya = yOf(a);
+    const yb = yOf(b);
     ctx.globalAlpha = 0.22;
     ctx.fillStyle = s.color;
-    ctx.fillRect(x0 + 1, y, x1 - x0 - 2, band.y + band.h - y);
+    ctx.beginPath();
+    ctx.moveTo(x0 + 1, bottom);
+    ctx.lineTo(x0 + 1, ya);
+    ctx.lineTo(x1 - 1, yb);
+    ctx.lineTo(x1 - 1, bottom);
+    ctx.closePath();
+    ctx.fill();
     ctx.globalAlpha = s.accepted ? 1 : 0.5;
-    ctx.fillRect(x0 + 1, y - 1, x1 - x0 - 2, 2.5);
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(x0 + 1, ya);
+    ctx.lineTo(x1 - 1, yb);
+    ctx.stroke();
+    if (x1 - x0 > 18) {
+      const sel = s.id === selectedId;
+      for (const [x, y] of [
+        [x0 + 5, ya],
+        [x1 - 5, yb],
+      ] as const) {
+        ctx.beginPath();
+        ctx.arc(x, y, sel ? 4.5 : 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = sel ? css('--text') : s.color;
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = css('--panel');
+        ctx.stroke();
+      }
+    }
     ctx.globalAlpha = 1;
-    if (x1 - x0 > 30) {
+    if (x1 - x0 > 44) {
       ctx.fillStyle = css('--text');
-      ctx.fillText(String(Math.round(v)), Math.max(x0, 0) + 4, Math.min(y + 3, band.y + band.h - 12));
+      ctx.fillText(a === b ? String(a) : `${a}→${b}`, Math.max(x0, 0) + 10, Math.min(Math.max(ya, yb) + 4, bottom - 12));
+    }
+  }
+}
+
+/** The palette lane: each stretch as its palette's colours stacked top to bottom, with its name. */
+export function drawPaletteLane(
+  ctx: CanvasRenderingContext2D,
+  regions: { id: string; start: number; end: number; palette?: { name: string; colors: { hex: string }[] } }[],
+  view: View,
+  w: number,
+  band: { y: number; h: number },
+) {
+  ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  ctx.textBaseline = 'middle';
+  for (const r of regions) {
+    const x0 = Math.max(-2, timeToX(view, r.start));
+    const x1 = Math.min(w + 2, timeToX(view, r.end));
+    if (x1 < 0 || x0 > w) continue;
+    const y = band.y + 3;
+    const h = band.h - 6;
+    const cols = r.palette?.colors ?? [];
+    if (cols.length) {
+      const k = h / cols.length;
+      cols.forEach((c, i) => {
+        ctx.fillStyle = c.hex;
+        ctx.fillRect(x0 + 1, y + i * k, x1 - x0 - 2, Math.ceil(k));
+      });
+    } else {
+      ctx.strokeStyle = css('--line');
+      ctx.setLineDash([4, 3]);
+      ctx.strokeRect(x0 + 1.5, y + 0.5, x1 - x0 - 3, h - 1);
+      ctx.setLineDash([]);
+    }
+    const label = r.palette ? r.palette.name : 'No palette: tap to pick one';
+    const room = x1 - Math.max(x0, 0) - 12;
+    if (room > 24) {
+      const text = fit(ctx, label, room) || '';
+      if (!text) continue;
+      const tw = ctx.measureText(text).width;
+      const lx = Math.max(x0, 0) + 6;
+      if (r.palette) {
+        ctx.globalAlpha = 0.75;
+        ctx.fillStyle = css('--panel');
+        ctx.fillRect(lx - 3, y + h / 2 - 8, tw + 6, 16);
+        ctx.globalAlpha = 1;
+      }
+      ctx.fillStyle = r.palette ? css('--text') : css('--muted');
+      ctx.fillText(text, lx, y + h / 2);
+    }
+    // Boundary grip.
+    if (r.start > 0) {
+      ctx.fillStyle = css('--text');
+      ctx.fillRect(Math.round(x0) - 1, band.y, 2, band.h);
     }
   }
 }
