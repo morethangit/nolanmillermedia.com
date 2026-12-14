@@ -35,6 +35,7 @@ test('Save writes one file and keeps updating it; Save to folder; Open recent', 
   await page.goto('/');
   await page.getByTestId('file-input').setInputFiles(wav(20));
   await expect(page.getByTestId('waveform')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('bpm')).toBeVisible({ timeout: 30_000 }); // analysis done: it would count as a change after Save
   await expect(page.locator('.save-btn').and(page.getByRole('button', { name: 'Save (unsaved changes)' }))).toBeVisible();
 
   await page.keyboard.press('Control+s');

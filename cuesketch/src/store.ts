@@ -18,7 +18,7 @@ import type { Analysis, Channel, MarkerKind, Palette, Project, ProjectDoc, Stem,
 import { audioPath, extOf, peaksPath, readFile, sha256, writeFile, type AssetRef } from './storage/assets';
 import { exportBundle, exportPlan, importProjectFile } from './storage/bundle';
 import * as files from './storage/files';
-import { collectAudio, deleteProject, docOf, getMeta, getProject, listProjects, markBackedUp, saveProject, setMeta, type ProjectRow } from './storage/db';
+import { collectAudio, deleteProject, docOf, getFolders, getMeta, getProject, listProjects, markBackedUp, placeProject, saveProject, setFolders, setMeta, type Folder, type ProjectRow } from './storage/db';
 import { clampView, fitView, follow as followView, zoomAt, type View } from './timeline/view';
 
 export type Song = { asset: AssetRef; peaks: Peaks; peaksFrom: 'cache' | 'computed'; stemPeaks?: Record<string, Peaks> };
@@ -48,6 +48,7 @@ type State = {
   selected: Selected;
   lastBackupAt: string | null;
   library: ProjectRow[];
+  folders: Folder[];
   latencyMs: number;
   playing: boolean;
   selection: LoopRange | null;
@@ -131,6 +132,16 @@ type Actions = {
   refreshLibrary(): Promise<void>;
   duplicateProject(id: string): Promise<void>;
   removeProject(id: string): Promise<void>;
+  /** The next project made from a song or stems gets this name and folder (set by the Projects view's New). */
+  setNewProjectPrefs(p: { title?: string; folderId?: string } | null): void;
+  renameProjectById(id: string, title: string): Promise<void>;
+  moveProjects(ids: string[], folderId: string | null): Promise<void>;
+  trashProjects(ids: string[]): Promise<void>;
+  restoreProjects(ids: string[]): Promise<void>;
+  emptyTrash(): Promise<void>;
+  createFolder(name: string): Promise<string>;
+  renameFolder(id: string, name: string): Promise<void>;
+  deleteFolder(id: string): Promise<void>;
   importProject(file: File): Promise<void>;
   buildBackup(kind: 'bundle' | 'plan', id?: string): Promise<File>;
   backupSaved(id?: string): Promise<void>;
@@ -218,6 +229,21 @@ export const useStore = create<State & Actions>()((set, get) => {
   } else if (died?.startsWith('open:')) {
     crashNotice = 'Last time, the app stopped while opening a song, so it was not reopened. Open it from Projects.';
   }
+
+  // ── New-project name and folder from the Projects view ────────────────
+  let newPrefs: { title?: string; folderId?: string } | null = null;
+  const named = (doc: ProjectDoc): ProjectDoc => (newPrefs?.title ? { ...doc, title: newPrefs.title } : doc);
+  async function filed(id: string) {
+    if (newPrefs?.folderId) await placeProject(id, { folderId: newPrefs.folderId });
+    newPrefs = null;
+  }
+  /** Close the open project (it was deleted or moved to the Trash). */
+  function closeProject() {
+    clearTimeout(saveTimer);
+    engine.unload();
+    set({ doc: null, project: null, song: null, audioMissing: false, past: [], future: [], selected: null, selection: null, loopOn: false });
+  }
+  const TRASH_DAYS = 30;
 
   // ── Autosave ──────────────────────────────────────────────────────────
   let saveTimer = 0;
@@ -566,6 +592,7 @@ export const useStore = create<State & Actions>()((set, get) => {
     selected: null,
     lastBackupAt: null,
     library: [],
+    folders: [],
     latencyMs: Number(localStorage.getItem(LATENCY_KEY) ?? 0) || 0,
     playing: false,
     selection: null,
@@ -886,8 +913,9 @@ export const useStore = create<State & Actions>()((set, get) => {
       await flush();
       try {
         const { asset, buffer, song } = await loadAudio(file, true);
-        const doc = newProjectDoc(asset);
+        const doc = named(newProjectDoc(asset));
         await saveProject(doc);
+        await filed(doc.id);
         attach(doc, doc.currentSongId, buffer, song, null);
         void get().refreshLibrary();
       } catch (e) {
@@ -993,6 +1021,7 @@ export const useStore = create<State & Actions>()((set, get) => {
       try {
         const row = await getProject(id);
         if (!row) throw new Error('That project no longer exists.');
+        if (row.trashedAt) await placeProject(id, { trashedAt: null }); // opening it takes it out of the Trash
         const doc = docOf(row);
         await openSongOf(doc, songId ?? doc.currentSongId, row.lastBackupAt ?? null);
       } catch (e) {
@@ -1006,7 +1035,8 @@ export const useStore = create<State & Actions>()((set, get) => {
       if (skipRestore) return;
       if (get().project || get().loading) return;
       const id = await getMeta<string>('lastProjectId');
-      if (id && (await getProject(id))) return get().openProject(id);
+      const last = id ? await getProject(id) : undefined;
+      if (last && !last.trashedAt) return get().openProject(last.id);
       // Carry over the song from Phase 1, which had no projects.
       const old = localStorage.getItem(OLD_LAST_SONG);
       if (old) {
@@ -1025,7 +1055,78 @@ export const useStore = create<State & Actions>()((set, get) => {
     },
 
     async refreshLibrary() {
-      set({ library: await listProjects() });
+      // Projects in the Trash for more than 30 days go for good.
+      const all = await listProjects();
+      const cutoff = Date.now() - TRASH_DAYS * 86400e3;
+      const old = all.filter((r) => r.trashedAt && Date.parse(r.trashedAt) < cutoff);
+      for (const r of old) await deleteProject(r.id);
+      set({ library: old.length ? all.filter((r) => !old.includes(r)) : all, folders: await getFolders() });
+    },
+
+    setNewProjectPrefs(p) {
+      newPrefs = p;
+    },
+
+    async renameProjectById(id, title) {
+      const t = title.trim();
+      if (!t) return;
+      if (get().doc?.id === id) {
+        get().renameProject(t);
+        get().endGesture();
+        await flush();
+      } else {
+        const row = await getProject(id);
+        if (!row) return;
+        await saveProject({ ...docOf(row), title: t, updatedAt: new Date().toISOString() });
+      }
+      await get().refreshLibrary();
+    },
+
+    async moveProjects(ids, folderId) {
+      for (const id of ids) await placeProject(id, { folderId });
+      await get().refreshLibrary();
+    },
+
+    async trashProjects(ids) {
+      await flush();
+      if (get().doc && ids.includes(get().doc!.id)) closeProject();
+      const at = new Date().toISOString();
+      for (const id of ids) await placeProject(id, { trashedAt: at });
+      await get().refreshLibrary();
+    },
+
+    async restoreProjects(ids) {
+      const folders = new Set(get().folders.map((f) => f.id));
+      for (const id of ids) {
+        const r = get().library.find((x) => x.id === id);
+        await placeProject(id, { trashedAt: null, ...(r?.folderId && !folders.has(r.folderId) ? { folderId: null } : {}) });
+      }
+      await get().refreshLibrary();
+    },
+
+    async emptyTrash() {
+      for (const r of get().library.filter((x) => x.trashedAt)) await deleteProject(r.id);
+      await get().refreshLibrary();
+    },
+
+    async createFolder(name) {
+      const f: Folder = { id: uid(), name: name.trim() || 'New folder' };
+      await setFolders([...(await getFolders()), f]);
+      await get().refreshLibrary();
+      return f.id;
+    },
+
+    async renameFolder(id, name) {
+      if (!name.trim()) return;
+      await setFolders((await getFolders()).map((f) => (f.id === id ? { ...f, name: name.trim() } : f)));
+      await get().refreshLibrary();
+    },
+
+    async deleteFolder(id) {
+      // Its projects stay, just not in a folder any more.
+      for (const r of get().library.filter((x) => x.folderId === id)) await placeProject(r.id, { folderId: null });
+      await setFolders((await getFolders()).filter((f) => f.id !== id));
+      await get().refreshLibrary();
     },
 
     async duplicateProject(id) {
@@ -1041,11 +1142,7 @@ export const useStore = create<State & Actions>()((set, get) => {
     },
 
     async removeProject(id) {
-      if (get().project?.id === id) {
-        clearTimeout(saveTimer);
-        engine.unload();
-        set({ doc: null, project: null, song: null, audioMissing: false, past: [], future: [], selected: null, selection: null, loopOn: false });
-      }
+      if (get().project?.id === id) closeProject();
       await deleteProject(id);
       await get().refreshLibrary();
     },
@@ -1260,10 +1357,11 @@ export const useStore = create<State & Actions>()((set, get) => {
         const cur = get().doc;
         if (asNewSong && cur) doc = { ...cur, songs: [...cur.songs, sd], updatedAt: new Date().toISOString() };
         else {
-          doc = newProjectDoc(undefined, title);
+          doc = named(newProjectDoc(undefined, title));
           doc = { ...doc, songs: [sd], currentSongId: sd.id };
         }
         await saveProject(doc);
+        if (!(asNewSong && cur)) await filed(doc.id);
         attach(doc, sd.id, buffer, song, asNewSong ? get().lastBackupAt : null);
         void get().refreshLibrary();
         set({ notice: `Made “${title}” from ${stems.length} stems, with a mix of them for the waveform and analysis.${warn.length ? ' ' + warn.join(' ') : ''}` });

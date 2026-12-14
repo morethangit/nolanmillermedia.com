@@ -1,5 +1,22 @@
 # Changelog
 
+## Projects manager
+
+The Projects button (the CueSketch name, top left) now opens a full-screen manager for every project on this device:
+
+- **New project**: name it first (optional), then start it from a song file or from its stems. Made while a folder
+  is open, it goes in that folder.
+- **Folders**: add, rename and delete folders in the side bar (deleting a folder keeps its projects). File a project
+  with ⋯ → Move, by dragging it onto a folder (desktop), or several at once with the check boxes. “Not in a
+  folder” lists the rest. The view remembers which folder you were in and how you sorted.
+- **Rename, duplicate, save a copy** from each project's ⋯ menu. Search covers project and song names; sort by last
+  edited, name, newest or size.
+- **Trash** instead of instant delete: a project moved to the Trash closes if it was open, can be restored (or just
+  opened) for 30 days, then is deleted for good. “Empty Trash” and “Delete for good” are there when you mean it.
+- The open project's Save / Save as / Save to folder controls and your recent files are at the top, plus how much
+  storage CueSketch is using on this device.
+- Folders and the Trash only organise this device. They aren't written into project files and don't change them.
+
 ## Tempo box folds away
 
 - The “Tempo and key” box in the song panel folds to one line (BPM · key · time signature) once a song is analysed

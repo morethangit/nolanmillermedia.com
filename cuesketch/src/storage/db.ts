@@ -16,6 +16,9 @@ export type ProjectRow = {
   sectionCount: number;
   markerCount: number;
   lastBackupAt?: string;
+  /** Organising on this device only (not part of the project file): its folder, and when it went to the Trash. */
+  folderId?: string;
+  trashedAt?: string;
   /** May be an older schema in rows saved before an update: read it through `docOf`. */
   doc: ProjectDoc;
 };
@@ -25,7 +28,10 @@ export function docOf(row: ProjectRow): ProjectDoc {
   return migrate(row.doc);
 }
 
-function rowFields(p: ProjectDoc): Omit<ProjectRow, 'lastBackupAt'> {
+type Kept = 'lastBackupAt' | 'folderId' | 'trashedAt';
+const kept = (r?: ProjectRow): Pick<ProjectRow, Kept> => ({ lastBackupAt: r?.lastBackupAt, folderId: r?.folderId, trashedAt: r?.trashedAt });
+
+function rowFields(p: ProjectDoc): Omit<ProjectRow, Kept> {
   const assets = projectAssets(p);
   return {
     id: p.id,
@@ -56,7 +62,7 @@ export const db = new CueSketchDB();
 export async function saveProject(p: ProjectDoc): Promise<void> {
   await db.transaction('rw', db.projects, async () => {
     const prev = await db.projects.get(p.id);
-    await db.projects.put({ ...rowFields(p), lastBackupAt: prev?.lastBackupAt });
+    await db.projects.put({ ...rowFields(p), ...kept(prev) });
   });
 }
 
@@ -64,7 +70,7 @@ export async function saveProject(p: ProjectDoc): Promise<void> {
 function upgradeRow(r: ProjectRow | undefined): ProjectRow | undefined {
   if (!r || (r.songTitles && r.doc.schema === 2)) return r;
   try {
-    return { ...rowFields(migrate(r.doc)), lastBackupAt: r.lastBackupAt };
+    return { ...rowFields(migrate(r.doc)), ...kept(r) };
   } catch {
     return r;
   }
@@ -77,6 +83,20 @@ export const listProjects = async () => (await db.projects.orderBy('updatedAt').
 export async function markBackedUp(id: string, at = new Date().toISOString()) {
   await db.projects.update(id, { lastBackupAt: at });
 }
+
+/** File a project in a folder (undefined: none) or move it to / out of the Trash. Doesn't touch the project itself. */
+export async function placeProject(id: string, patch: { folderId?: string | null; trashedAt?: string | null }) {
+  await db.projects.update(id, (r) => {
+    if (patch.folderId === null) delete r.folderId;
+    else if (patch.folderId !== undefined) r.folderId = patch.folderId;
+    if (patch.trashedAt === null) delete r.trashedAt;
+    else if (patch.trashedAt !== undefined) r.trashedAt = patch.trashedAt;
+  });
+}
+
+export type Folder = { id: string; name: string };
+export const getFolders = async () => (await getMeta<Folder[]>('folders')) ?? [];
+export const setFolders = (f: Folder[]) => setMeta('folders', f);
 
 /** Delete a project, and its audio/peaks if no other project uses them. */
 export async function deleteProject(id: string): Promise<void> {

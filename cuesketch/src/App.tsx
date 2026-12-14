@@ -39,7 +39,7 @@ export function App() {
   const songIndex = useStore((s) => s.doc?.songs.findIndex((x) => x.id === s.project?.songId) ?? 0);
   const activeLayer = project?.layers.find((l) => l.id === activeLayerId);
   const lastBackupAt = useStore((s) => s.lastBackupAt);
-  const libraryCount = useStore((s) => s.library.length);
+  const libraryCount = useStore((s) => s.library.filter((r) => !r.trashedAt).length);
   const [sheet, setSheet] = useState<SheetName>(null);
   const [paletteEdit, setPaletteEdit] = useState<string | null>(null);
   const [backupId, setBackupId] = useState<string | undefined>();
