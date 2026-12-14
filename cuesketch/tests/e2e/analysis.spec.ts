@@ -36,6 +36,15 @@ test('analysis runs on import: tempo, grid, readout, suggestions', async ({ page
   expect(p.sections.every((s) => !s.accepted)).toBe(true);
   await page.getByRole('button', { name: 'Accept all' }).click();
   expect((await proj(page)).sections.every((s) => s.accepted)).toBe(true);
+  // With nothing left to accept, the box folds to one line (tempo, key, time) and opens on a tap; that's remembered.
+  const head = page.getByRole('button', { name: /^Tempo and key/ });
+  await expect(head).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('button', { name: 'Beat 1 is here' })).toHaveCount(0);
+  await expect(head).toContainText('120.0 BPM');
+  await head.click();
+  await expect(page.getByRole('button', { name: 'Beat 1 is here' })).toBeVisible();
+  await head.click();
+  await expect(page.getByRole('button', { name: 'Beat 1 is here' })).toHaveCount(0);
 });
 
 test('half / double, time signature, beat 1, nudge, undo', async ({ page }) => {

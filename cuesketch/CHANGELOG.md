@@ -1,5 +1,12 @@
 # Changelog
 
+## Tempo box folds away
+
+- The “Tempo and key” box in the song panel folds to one line (BPM · key · time signature) once a song is analysed
+  and its suggested sections are dealt with. Tap the line to open the grid, tempo and import tools; it remembers
+  whether you left it open. It opens by itself while analysing, before the first analysis, and while there are
+  suggested sections to accept. With nothing selected, the right-hand panel now fits on a laptop screen.
+
 ## Separation runtime from a free CDN
 
 - The stem-separation engine (ONNX Runtime, 6.4 MB compressed) now downloads from the free jsDelivr CDN, pinned to
