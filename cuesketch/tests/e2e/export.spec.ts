@@ -52,9 +52,16 @@ test('export sheets: map a layer to an executor, see it on the sheet, download C
   await expect(preview.locator('.sd-execs')).toContainText('Audience blinders, full');
   await expect(preview.locator('.sd-execs tr', { hasText: 'Blinders' })).toContainText('2×');
 
+  // Looks: stage colours by role for each section.
+  const looks = preview.locator('.sd-looks');
+  await expect(looks.locator('tbody tr').nth(1)).toContainText('#E02010'); // Chorus 1 back wash (Fire)
+  await expect(looks.locator('tbody tr').nth(1)).toContainText('#FFB020'); // beams
+  await expect(looks.locator('tbody tr').nth(2)).toContainText('Same look as Chorus 1');
+  await expect(preview.locator('.sd-feel')).toContainText('Starts at 30% (Intro), peaks at 90% in Chorus 1');
+
   // Operator preset drops the cue and palette columns.
   await view.getByRole('radio', { name: 'Operator / busking' }).click();
-  await expect(preview.locator('.sd-cues thead th')).toHaveText(['Time', 'Bar', 'Section', 'Event', 'Exec', 'Action', 'Description', '✓']);
+  await expect(preview.locator('.sd-cues thead th')).toHaveText(['Time', 'Until', 'Bar', 'Section', 'Event', 'Exec', 'Action', 'Description', '✓']);
 
   // Undo works on desk settings like any edit, and they persist with the project.
   await page.screenshot({ path: 'docs/phase6-export.png' });
@@ -62,8 +69,12 @@ test('export sheets: map a layer to an executor, see it on the sheet, download C
   const [dl] = await Promise.all([page.waitForEvent('download'), view.getByRole('button', { name: 'CSV' }).click()]);
   expect(dl.suggestedFilename()).toBe('tone-30s-44100-cues.csv');
   const csv = readFileSync((await dl.path())!, 'utf8').split('\r\n');
-  expect(csv[0]).toBe('Time,Bar,Section,Event,Exec,Action,Description');
+  expect(csv[0]).toBe('Time,Until,Bar,Section,Event,Exec,Action,Description');
   expect(csv.find((l) => l.includes('Last one'))).toContain('1.101,Flash,"Audience blinders, full"');
+
+  const [mid] = await Promise.all([page.waitForEvent('download'), view.getByRole('button', { name: 'MIDI' }).click()]);
+  expect(mid.suggestedFilename()).toBe('tone-30s-44100-cues.mid');
+  expect(readFileSync((await mid.path())!).subarray(0, 4).toString()).toBe('MThd');
 
   // Print renders a print-only copy and calls window.print.
   await page.evaluate(() => {
@@ -77,6 +88,7 @@ test('export sheets: map a layer to an executor, see it on the sheet, download C
   await view.getByRole('button', { name: 'Print / PDF' }).click();
   await expect.poll(() => page.evaluate(() => (globalThis as any).__printed)).toBe(1);
   expect(await page.evaluate(() => (globalThis as any).__printHtml)).toContain('Audience blinders, full');
+  await expect(page.getByTestId('look-now')).toBeAttached();
   await expect(page.locator('#print-root')).toHaveCount(0);
 
   // Settings stay with the project.

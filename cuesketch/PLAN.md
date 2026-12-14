@@ -22,7 +22,7 @@ One song in, one lighting idea map out: a timeline of sections and markers, each
 3. Scrub, loop, and solo or mute stems to hear specific parts.
 4. Label sections (Intro, Verse, Chorus, Bridge…) and drop markers on hits and moments.
 5. Assign each section a palette, mood themes, an intensity level, and notes.
-6. Review the whole song as a "look strip" (color timeline) and a simple stage preview during playback.
+6. Review the whole song as a "look strip" (color timeline) and an intensity graph during playback. (The stage preview was cut on Dec 14 2026 in favour of the intensity graph and the looks sheet.)
 7. Export a project file to move between devices, plus a cue sheet and marker files for the booth.
 
 ## Prior art and what we borrow
@@ -117,7 +117,7 @@ type Section = { id: string; label: 'intro'|'verse'|'pre'|'chorus'|'post'|'bridg
   linkedTo?: string;   // Chorus 2 inherits Chorus 1's look
   note?: string; accepted: boolean };
 type Marker = { id: string; time: number; sectionId?: string; offset?: number;
-  kind: 'hit'|'change'|'cue'|'idea'; label: string; duration?: number;
+  kind: 'hit'|'change'|'cue'|'fx'|'idea'; label: string; duration?: number; // 'fx' = an effect span (start + duration), added Dec 14 2026
   color?: string; paletteId?: string; stemId?: string; note?: string };
 type Palette = { id: string; name: string; source: 'manual'|'image'|'preset';
   colors: { hex: string; role?: 'primary'|'accent'|'back'|'front'|'audience'; name?: string }[] };
@@ -168,7 +168,7 @@ The core is a scrub-and-mark timeline; palettes and themes attach to sections an
 **Review views**
 
 - **Look strip**: the whole song as a horizontal color band of section palettes, for seeing the show's arc at a glance.
-- **Stage preview**: a simple 2D stage (front wash, back wash, beams, audience) that recolors live from the current section's palette roles during playback. Illustrative only, not a visualizer.
+- ~~Stage preview~~ (cut Dec 14 2026 at the owner's request). In its place: an **intensity graph** of the whole song in the side panel, with the current section's stage colours by role (back wash, front wash, beams, audience) and feel, and a **Looks** page in the export sheets.
 
 **Library**
 
@@ -268,12 +268,17 @@ Nine phases, each ending in a demo on desktop and an installed iPhone; backup ex
    - Done when: reload restores everything; a bundle exported on iPhone imports on desktop intact; 300 markers stay responsive.
 3. **Analysis.** essentia.js worker, beat grid and snapping, downbeat tap, key, energy lane, suggested sections, allin1 JSON import.
    - Done when: BPM is within ±1 (or an offered half/double alternative) on a 10-song test set that includes two slow worship ballads and one 6/8 song.
-4. **Palettes, themes, review views.** Palette library and builder, image extraction, themes, intensity lane, look strip, stage preview.
-   - Done when: a full song can be planned end to end and the look strip and stage preview follow playback.
+4. **Palettes, themes, review views.** Palette library and builder, image extraction, themes, intensity lane, look strip, intensity graph (replaced the stage preview).
+   - Done when: a full song can be planned end to end and the look strip and intensity graph follow playback.
 5. **Stems.** Multi-file stem import, mixer, media backend for iPhone, per-stem energy and suggested hits.
    - Done when: 5 stems stay in sync within 20 ms over a full song on desktop and within 40 ms on iPhone, without the app being killed for memory.
-6. **Booth exports.** Cue sheet print view, CSV, Audacity labels, MIDI, palette cards.
-   - Done when: the Audacity label file and MIDI file open in Audacity and a DAW with markers at the right times.
+6. **Programming sheets and booth exports** (redesigned Dec 14 2026 and brought forward ahead of Phase 5 at the owner's request).
+   - **Desk map**, saved with the project and shared by its songs: the console; the main cue list (executor, first cue, step, default fade); and for each marker type and each marker layer a role (cue in the main list, executor, operator call, note only, or leave out), executor number, action (Go, Flash, Temp, Toggle, On/Off…), fade and a description of what it does. Layers inherit their type's settings until changed.
+   - **Cues from the plan**: each section is a cue in the main list (1, 2, 3… or any start and step), look-change markers become point cues (2.1, 2.2), linked repeats say which cue they copy, a section can override its fade.
+   - **Sheets** (print or Save as PDF, A4 or Letter, landscape or portrait), each part optional: Overview (intensity graph and look strip), Looks (overall feel, then each section's feel and stage colours by role), Cue sheet (choosable, reorderable columns with presets for programming, operating/busking and timecode), Executors (one line per executor: what it does and every time it fires), Palette cards. A set list cover page when the whole project is printed.
+   - **Files**: CSV and copy-as-table of the cue sheet, Audacity labels, a MIDI file (a marker per cue, a note per executor), timecode at 24/25/30 fps from a start time, each song on its own hour.
+   - Not done: grandMA-native show files (no public import format to target safely); timecode at 29.97 drop-frame.
+   - Done when: a programmer can build a song's cues and executors from the printed sheets without opening CueSketch, and the Audacity label file and MIDI file open in Audacity and a DAW with markers at the right times.
 7. **UI rehaul** (added at the owner's request, Dec 13 2026). A full design pass now that every main feature exists: a consistent visual system (type scale, spacing, colour, icons), a clearer layout for the timeline, inspector, sheets and top bar on desktop, tablet and phone, fewer and better-grouped controls, keyboard and screen-reader access, and first-run guidance. The owner's specific pain points get collected at the start of the phase and drive it; no change to the data model or project files.
    - Done when: the owner signs off on the new look on desktop and an installed iPhone; planning a full song takes fewer taps than before on the same test song; every earlier phase's tests still pass.
 8. **In-browser stem separation (optional).** Opt-in model download, WebGPU worker, chunked processing, OPFS caching.

@@ -34,7 +34,8 @@ type Gesture =
   | { kind: 'pinch'; d0: number; mid0: number; view0: View }
   | { kind: 'edge'; leftId: string; key: string }
   | { kind: 'intensity'; id: string; key: string }
-  | { kind: 'marker'; id: string; x0: number; t0: number; moved: boolean; key: string };
+  | { kind: 'marker'; id: string; x0: number; t0: number; moved: boolean; key: string }
+  | { kind: 'spanEnd'; id: string; key: string };
 
 let gestureSeq = 0;
 
@@ -196,7 +197,8 @@ export function Timeline() {
           const rb = rowBand(rowOf(m));
           ctx.strokeStyle = css('--text');
           ctx.lineWidth = 2;
-          ctx.strokeRect(x - 6, rb.y + 1, 20, rb.h - 2);
+          if (m.kind === 'fx' && m.duration) ctx.strokeRect(x - 2, rb.y + 1, timeToX(v, m.time + m.duration) - x + 4, rb.h - 2);
+          else ctx.strokeRect(x - 6, rb.y + 1, 20, rb.h - 2);
           ctx.fillStyle = markerColor(m, layerMap);
           ctx.fillRect(x - 1, b.wave.y, 2, b.wave.h);
         }
@@ -283,6 +285,23 @@ export function Timeline() {
     return best;
   }
 
+  /** The part of an effect span under x: its end grip or its body (a body drag moves the whole span). */
+  function spanAt(x: number, y: number, touch: boolean): { id: string; part: 'end' | 'body' } | null {
+    const v = useStore.getState().view;
+    const tol = touch ? 14 : 6;
+    for (const m of rowsRef.current[rowAt(y)]?.markers ?? []) {
+      if (m.kind !== 'fx' || !m.duration) continue;
+      const x0 = timeToX(v, m.time);
+      const x1 = timeToX(v, m.time + m.duration);
+      if (Math.abs(x - x1) <= tol && x1 - x0 > tol) return { id: m.id, part: 'end' };
+    }
+    for (const m of rowsRef.current[rowAt(y)]?.markers ?? []) {
+      if (m.kind !== 'fx' || !m.duration) continue;
+      if (x >= timeToX(v, m.time) - 4 && x <= timeToX(v, m.time + m.duration)) return { id: m.id, part: 'body' };
+    }
+    return null;
+  }
+
   function markerAt(x: number, y: number, touch: boolean): string | null {
     const v = useStore.getState().view;
     const tol = touch ? 16 : 8;
@@ -346,6 +365,20 @@ export function Timeline() {
       return;
     }
     if (band === 'markers') {
+      const span = markerAt(x, y, touch) ? null : spanAt(x, y, touch);
+      const spanSel = span && s.selected?.kind === 'marker' && s.selected.id === span.id;
+      if (span && (!touch || spanSel)) {
+        if (span.part === 'end') gesture.current = { kind: 'spanEnd', id: span.id, key: `spanEnd${gid}` };
+        else {
+          const m = p.markers.find((q) => q.id === span.id)!;
+          gesture.current = { kind: 'marker', id: span.id, x0: x, t0: m.time, moved: false, key: `marker${gid}` };
+        }
+        return;
+      }
+      if (span) {
+        gesture.current = pending(x, y, () => s.select({ kind: 'marker', id: span.id }));
+        return;
+      }
       const id = markerAt(x, y, touch);
       const isSel = id && s.selected?.kind === 'marker' && s.selected.id === id;
       if (id && (!touch || isSel)) {
@@ -392,6 +425,8 @@ export function Timeline() {
       el.style.cursor =
         band === 'sections' && edgeAt(p, x, false) ? 'ew-resize'
         : band === 'markers' && markerAt(x, y, false) ? 'grab'
+        : band === 'markers' && spanAt(x, y, false)?.part === 'end' ? 'ew-resize'
+        : band === 'markers' && spanAt(x, y, false) ? 'grab'
         : band === 'energy' ? (sectionAt(p.sections, timeAt(x)) ? 'ns-resize' : 'default')
         : band === 'sections' || band === 'markers' ? 'pointer'
         : 'text';
@@ -437,6 +472,13 @@ export function Timeline() {
         s.edit((p) => updateMarker(p, g.id, { time: t }), g.key);
         break;
       }
+      case 'spanEnd': {
+        const m = s.project!.markers.find((q) => q.id === g.id);
+        if (!m) break;
+        const t = s.snapT(timeAt(x), 'marker', e.altKey);
+        s.edit((p) => updateMarker(p, g.id, { duration: Math.max(0.1, t - m.time) }), g.key);
+        break;
+      }
       case 'pinch': {
         const [a, b] = two(pointers.current);
         const d = Math.max(10, Math.abs(a.x - b.x));
@@ -456,6 +498,9 @@ export function Timeline() {
       clearTimeout(g.timer);
       if (e.type === 'pointerup') g.onTap();
     } else if (g.kind === 'marker') {
+      s.select({ kind: 'marker', id: g.id });
+      s.endGesture();
+    } else if (g.kind === 'spanEnd') {
       s.select({ kind: 'marker', id: g.id });
       s.endGesture();
     } else if (g.kind === 'edge' || g.kind === 'intensity') {

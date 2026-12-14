@@ -59,6 +59,11 @@ export function App() {
   doSaveRef.current = doSave;
   const updatedAt = useStore((s) => s.doc?.updatedAt);
   const saving = useStore((s) => s.saving);
+  const openSpan = useStore((s) => s.openSpan);
+  const openSpanName = useStore((s) => {
+    const m = s.openSpan ? s.project?.markers.find((x) => x.id === s.openSpan) : undefined;
+    return m ? m.label || s.project?.layers.find((l) => l.id === m.layerId)?.name || 'Effect' : '';
+  });
   const fileLink = useStore((s) => s.fileLink);
   const unsaved = !!updatedAt && (!lastBackupAt || updatedAt > lastBackupAt);
 
@@ -372,10 +377,16 @@ export function App() {
               st.mark();
             }
           }}
-          aria-label="Add marker"
-          title="Mark (M)"
+          aria-label={openSpan ? 'End effect span' : activeLayer?.kind === 'fx' ? 'Start effect span' : 'Add marker'}
+          title={openSpan ? 'End the effect span (M)' : 'Mark (M)'}
         >
-          {activeLayer ? <span className="mark-two">Mark<small>{activeLayer.name}</small></span> : 'Mark'}
+          {openSpan ? (
+            <span className="mark-two">End<small>{openSpanName}</small></span>
+          ) : activeLayer ? (
+            <span className="mark-two">{activeLayer.kind === 'fx' ? 'Start' : 'Mark'}<small>{activeLayer.name}</small></span>
+          ) : (
+            'Mark'
+          )}
         </button>
       </footer>
 

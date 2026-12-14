@@ -1,7 +1,7 @@
 import type { ColumnId, DeskSettings, Palette, Project } from '../model/types';
 import { IntensityGraph } from '../review/IntensityGraph';
 import { textOn } from '../color/color';
-import { COLUMNS, ROLE_SHORT, buildRows, cellText, execEntries, fmtTime, palettesUsed, songOffset, visibleRows, barText, type Row } from './desk';
+import { COLUMNS, ROLE_SHORT, STAGE_ROLES, feelSummary, sectionLooks, buildRows, cellText, execEntries, fmtTime, palettesUsed, songOffset, visibleRows, barText, type Row } from './desk';
 
 export type SongRef = { p: Project; index: number; duration: number };
 
@@ -33,7 +33,7 @@ function Cell({ col, r, s, desk }: { col: ColumnId; r: Row; s: SongRef; desk: De
         {r.source === 'marker' && r.role !== 'main' && <span className="sd-role"> {ROLE_SHORT[r.role]}</span>}
       </td>
     );
-  return <td className={`sd-${col}`}>{cellText(col, r, s.p, songOffset(desk, s.index), desk.sheet.fps)}</td>;
+  return <td className={`sd-${col}`}>{cellText(col, r, s.p, songOffset(desk, s.index), desk.sheet.fps, desk.sheet.columns)}</td>;
 }
 
 /** The sheets for one or more songs, as they print. */
@@ -116,6 +116,65 @@ export function SheetDoc({ songs, desk, projectTitle }: { songs: SongRef[]; desk
                 {s.p.notes && <p className="sd-notes">{s.p.notes}</p>}
               </div>
             )}
+            {parts.includes('looks') && (
+              <div className="sd-part">
+                <h2>Looks</h2>
+                <div className="sd-feel">
+                  <b>Overall feel.</b> {s.p.feel ? <span className="sd-feel-own">{s.p.feel} </span> : null}
+                  <span className="sd-feel-auto">{feelSummary(s.p, desk)}</span>
+                </div>
+                {s.p.sections.length > 0 && (
+                  <table className="sd-table sd-looks">
+                    <thead>
+                      <tr>
+                        <th>Cue</th>
+                        <th>Section</th>
+                        <th>Int.</th>
+                        <th>Feel</th>
+                        {STAGE_ROLES.map((r) => <th key={r.role}>{r.name}</th>)}
+                        <th>Changes and notes</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sectionLooks(s.p, desk).map((l) => (
+                        <tr key={l.id}>
+                          <td className="sd-cue">{l.cue}</td>
+                          <td><b>{l.name}</b><div className="sd-dim">{fmtTime(l.start)}–{fmtTime(l.end)}</div></td>
+                          <td className="sd-int"><span className="sd-meter"><i style={{ width: `${l.intensity}%` }} /></span>{l.intensity}%</td>
+                          <td>
+                            {[...l.moods, l.motion].filter(Boolean).join(', ') || <span className="sd-dim">—</span>}
+                            {l.palette && <div className="sd-dim">{l.palette.name}</div>}
+                            {l.themeNotes.length > 0 && <div className="sd-dim">{l.themeNotes.join('; ')}</div>}
+                          </td>
+                          {STAGE_ROLES.map((r) => (
+                            <td key={r.role} className="sd-role-c">
+                              {l.colors[r.role] ? (
+                                <>
+                                  <span className="sd-swatch" style={{ background: l.colors[r.role] }} />
+                                  {l.colors[r.role]!.toUpperCase()}
+                                </>
+                              ) : (
+                                <span className="sd-dim">{r.role === 'audience' ? 'dark' : '—'}</span>
+                              )}
+                            </td>
+                          ))}
+                          <td>
+                            {l.linkedTo && <div>Same look as {l.linkedTo}</div>}
+                            {l.changes.map((c, i) => (
+                              <div key={i}>
+                                {fmtTime(c.t)} {c.label || 'Look change'}
+                                {c.palette ? <> → <Swatches pal={c.palette} />{c.palette.name}</> : null}
+                              </div>
+                            ))}
+                            {l.note && <div className="sd-dim">{l.note}</div>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            )}
             {parts.includes('cues') && (
               <div className="sd-part">
                 <h2>Cue sheet</h2>
@@ -153,7 +212,7 @@ export function SheetDoc({ songs, desk, projectTitle }: { songs: SongRef[]; desk
                         <td>{e.fade ?? ''}</td>
                         <td>{e.desc}</td>
                         <td className="sd-when">
-                          {e.times.length}× · {e.times.slice(0, 24).map((t) => barText(s.p, t) || fmtTime(t)).join(', ')}
+                          {e.times.length}× · {e.times.slice(0, 24).map((t, i) => { const at = (x: number) => barText(s.p, x) || fmtTime(x); const end = e.ends[i]; return end === undefined ? at(t) : `${at(t)}–${at(end)}`; }).join(', ')}
                           {e.times.length > 24 ? ' …' : ''}
                         </td>
                       </tr>

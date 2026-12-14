@@ -1,12 +1,19 @@
 import { useMemo, useRef, useState } from 'react';
 import { useFrame } from '../frame';
-import { effectiveLook, lookAt, sectionAt } from '../model/ops';
+import { effectiveLook, lookAt, roleColor, sectionAt } from '../model/ops';
+import type { PaletteRole } from '../model/types';
 import { sectionNames } from '../model/project';
 import type { Project } from '../model/types';
 import { useStore } from '../store';
 import { markerColor } from '../timeline/draw';
 
 const W = 1000;
+const ROLES: { role: PaletteRole; name: string }[] = [
+  { role: 'back', name: 'Back' },
+  { role: 'front', name: 'Front' },
+  { role: 'accent', name: 'Beams' },
+  { role: 'audience', name: 'Audience' },
+];
 const KEY = 'cuesketch.intensityPanel';
 
 /**
@@ -51,9 +58,13 @@ export function IntensityGraph(props: { project: Project; duration: number; heig
       ))}
       {p.markers
         .filter((m) => !m.layerId || !layers.get(m.layerId)?.hidden)
-        .map((m) => (
-          <line key={m.id} x1={x(m.time)} x2={x(m.time)} y1={bottom + 2} y2={H} stroke={markerColor(m, layers)} vectorEffect="non-scaling-stroke" />
-        ))}
+        .map((m) =>
+          m.kind === 'fx' && m.duration ? (
+            <rect key={m.id} x={x(m.time)} width={Math.max(1, x(m.time + m.duration) - x(m.time))} y={bottom + 3} height={H - bottom - 4} fill={markerColor(m, layers)} opacity={0.7} />
+          ) : (
+            <line key={m.id} x1={x(m.time)} x2={x(m.time)} y1={bottom + 2} y2={H} stroke={markerColor(m, layers)} vectorEffect="non-scaling-stroke" />
+          ),
+        )}
       {props.playheadRef && <line ref={props.playheadRef} x1="0" x2="0" y1="0" y2={H} className="ig-playhead" vectorEffect="non-scaling-stroke" />}
     </svg>
   );
@@ -66,6 +77,8 @@ export function IntensityPanel() {
   const names = useMemo(() => sectionNames(project.sections), [project.sections]);
   const [open, setOpen] = useState(() => localStorage.getItem(KEY) !== 'closed');
   const [now, setNow] = useState<string>('');
+  const [roles, setRoles] = useState<{ role: PaletteRole; name: string; hex: string }[]>([]);
+  const [feel, setFeel] = useState('');
   const ph = useRef<SVGLineElement>(null);
 
   useFrame(
@@ -75,6 +88,12 @@ export function IntensityPanel() {
       ph.current?.setAttribute('x2', x);
       const look = lookAt(project, t);
       setNow(look.section ? `${names.get(look.section.id) ?? ''} · ${look.intensity}%${look.palette ? ` · ${look.palette.name}` : ''}` : '');
+      const next = ROLES.flatMap(({ role, name }) => {
+        const hex = roleColor(look.palette, role);
+        return hex ? [{ role, name, hex }] : [];
+      });
+      setRoles((prev) => (prev.map((r) => r.hex + r.role).join() === next.map((r) => r.hex + r.role).join() ? prev : next));
+      setFeel(look.themes.map((t) => t.name).join(', '));
     },
     [project, names, duration, open],
   );
@@ -122,6 +141,17 @@ export function IntensityPanel() {
               <span className="muted">Split the song into sections, then set each one's intensity in the lane under the timeline.</span>
             )}
           </p>
+          {(roles.length > 0 || feel) && (
+            <div className="ip-look" data-testid="look-now" aria-label="Stage colours now">
+              {roles.map((r) => (
+                <span key={r.role} className="ip-role" title={`${r.name}: ${r.hex}`}>
+                  <i style={{ background: r.hex }} />
+                  {r.name}
+                </span>
+              ))}
+              {feel && <span className="ip-feel muted small">{feel}</span>}
+            </div>
+          )}
         </>
       )}
     </section>

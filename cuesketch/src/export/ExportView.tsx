@@ -7,9 +7,11 @@ import { slug } from '../storage/bundle';
 import { useStore } from '../store';
 import { ACTIONS, COLUMNS, DEFAULT_MAPS, PRESETS, ROLE_NAMES, deskOf, isValidTc, toAudacityLabels, toCsv, toTsv } from './desk';
 import { SheetDoc, type SongRef } from './SheetDoc';
+import { toMidi } from './midi';
 
 const PARTS: { id: PartId; name: string; hint: string }[] = [
   { id: 'overview', name: 'Overview', hint: 'Intensity graph, look strip and section list' },
+  { id: 'looks', name: 'Looks', hint: 'Overall feel, then each section’s stage colours and feel' },
   { id: 'cues', name: 'Cue sheet', hint: 'Every cue and marker in time order' },
   { id: 'execs', name: 'Executors', hint: 'One line per executor: what it does and when' },
   { id: 'palettes', name: 'Palette cards', hint: 'Each palette with hex values and roles' },
@@ -122,6 +124,13 @@ export function ExportView(props: { open: boolean; onClose: () => void }) {
           >
             Audacity labels
           </button>
+          <button
+            className="btn"
+            onClick={() => void download(new File([toMidi(project, desk) as BlobPart], `${slug(project.title)}-cues.mid`, { type: 'audio/midi' }), 'MIDI')}
+            title="MIDI file with a marker per cue and a note per executor (this song), for a DAW"
+          >
+            MIDI
+          </button>
           <button className="btn ghost" onClick={props.onClose} aria-label="Close">✕</button>
         </div>
       </header>
@@ -138,7 +147,7 @@ export function ExportView(props: { open: boolean; onClose: () => void }) {
             )}
             {PARTS.map((pt) => (
               <label key={pt.id} className="check" title={pt.hint}>
-                <input
+                <input className="input"
                   type="checkbox"
                   checked={desk.sheet.parts.includes(pt.id)}
                   onChange={(e) => setSheet({ parts: e.target.checked ? PARTS.map((x) => x.id).filter((x) => x === pt.id || desk.sheet.parts.includes(x)) : desk.sheet.parts.filter((x) => x !== pt.id) }, 'parts')}
@@ -153,23 +162,23 @@ export function ExportView(props: { open: boolean; onClose: () => void }) {
             <div className="ex-grid2">
               <label className="field">
                 <span>Console</span>
-                <input value={desk.console} onChange={(e) => set({ ...desk, console: e.target.value }, 'console')} onBlur={done} list="ex-consoles" />
+                <input className="input" value={desk.console} onChange={(e) => set({ ...desk, console: e.target.value }, 'console')} onBlur={done} list="ex-consoles" />
               </label>
               <label className="field">
                 <span>Main list executor</span>
-                <input value={desk.main.exec} onChange={(e) => setMain({ exec: e.target.value }, 'exec')} onBlur={done} placeholder="1.201" />
+                <input className="input" value={desk.main.exec} onChange={(e) => setMain({ exec: e.target.value }, 'exec')} onBlur={done} placeholder="1.201" />
               </label>
               <label className="field">
                 <span>First cue</span>
-                <input type="number" step="any" value={desk.main.start} onChange={(e) => setMain({ start: Number(e.target.value) || 0 }, 'start')} onBlur={done} />
+                <input className="input" type="number" step="any" value={desk.main.start} onChange={(e) => setMain({ start: Number(e.target.value) || 0 }, 'start')} onBlur={done} />
               </label>
               <label className="field">
                 <span>Cue step</span>
-                <input type="number" step="any" min="0.001" value={desk.main.step} onChange={(e) => setMain({ step: Math.max(0.001, Number(e.target.value) || 1) }, 'step')} onBlur={done} />
+                <input className="input" type="number" step="any" min="0.001" value={desk.main.step} onChange={(e) => setMain({ step: Math.max(0.001, Number(e.target.value) || 1) }, 'step')} onBlur={done} />
               </label>
               <label className="field">
                 <span>Default fade (s)</span>
-                <input type="number" step="0.1" min="0" value={desk.main.fade} onChange={(e) => setMain({ fade: Math.max(0, Number(e.target.value) || 0) }, 'fade')} onBlur={done} />
+                <input className="input" type="number" step="0.1" min="0" value={desk.main.fade} onChange={(e) => setMain({ fade: Math.max(0, Number(e.target.value) || 0) }, 'fade')} onBlur={done} />
               </label>
             </div>
             <datalist id="ex-consoles">
@@ -191,7 +200,7 @@ export function ExportView(props: { open: boolean; onClose: () => void }) {
                 </legend>
                 <label className="field">
                   <span>Is</span>
-                  <select value={r.base.role} onChange={(e) => { setMap(r.key, { role: e.target.value as DeskRole }, 'role', r.base); done(); }}>
+                  <select className="input" value={r.base.role} onChange={(e) => { setMap(r.key, { role: e.target.value as DeskRole }, 'role', r.base); done(); }}>
                     {ROLES.map((x) => <option key={x} value={x}>{ROLE_NAMES[x]}</option>)}
                   </select>
                 </label>
@@ -199,22 +208,22 @@ export function ExportView(props: { open: boolean; onClose: () => void }) {
                   <div className="ex-grid3">
                     <label className="field">
                       <span>Executor</span>
-                      <input value={r.base.exec ?? ''} placeholder="1.101" onChange={(e) => setMap(r.key, { exec: e.target.value }, 'exec', r.base)} onBlur={done} />
+                      <input className="input" value={r.base.exec ?? ''} placeholder="1.101" onChange={(e) => setMap(r.key, { exec: e.target.value }, 'exec', r.base)} onBlur={done} />
                     </label>
                     <label className="field">
                       <span>Action</span>
-                      <input value={r.base.action ?? ''} list="ex-actions" onChange={(e) => setMap(r.key, { action: e.target.value }, 'action', r.base)} onBlur={done} />
+                      <input className="input" value={r.base.action ?? ''} list="ex-actions" onChange={(e) => setMap(r.key, { action: e.target.value }, 'action', r.base)} onBlur={done} />
                     </label>
                     <label className="field">
                       <span>Fade (s)</span>
-                      <input type="number" step="0.1" min="0" value={r.base.fade ?? ''} onChange={(e) => setMap(r.key, e.target.value === '' ? { fade: undefined } : { fade: Math.max(0, Number(e.target.value)) }, 'fade', r.base)} onBlur={done} />
+                      <input className="input" type="number" step="0.1" min="0" value={r.base.fade ?? ''} onChange={(e) => setMap(r.key, e.target.value === '' ? { fade: undefined } : { fade: Math.max(0, Number(e.target.value)) }, 'fade', r.base)} onBlur={done} />
                     </label>
                   </div>
                 )}
                 {r.base.role !== 'omit' && (
                   <label className="field">
                     <span>Description</span>
-                    <input
+                    <input className="input"
                       value={r.base.description ?? ''}
                       placeholder={r.base.role === 'exec' ? 'e.g. Audience blinders, full, snap' : 'What it means'}
                       onChange={(e) => setMap(r.key, { description: e.target.value }, 'desc', r.base)}
@@ -255,7 +264,7 @@ export function ExportView(props: { open: boolean; onClose: () => void }) {
                   <li key={c} className={on ? '' : 'off'}>
                     <label className="check" title={COLUMNS[c].hint}>
                       <input type="checkbox" checked={on} onChange={() => { toggleCol(c); done(); }} />
-                      <span>{COLUMNS[c].label === '✓' ? 'Tick box' : COLUMNS[c].label} <small className="muted">{COLUMNS[c].hint}</small></span>
+                      <span>{COLUMNS[c].label === '✓' ? 'Tick box' : COLUMNS[c].label}</span>
                     </label>
                     {on && (
                       <span className="ex-move">
@@ -271,7 +280,7 @@ export function ExportView(props: { open: boolean; onClose: () => void }) {
             <div className="ex-roles">
               {(['exec', 'call', 'note'] as DeskRole[]).map((r) => (
                 <label key={r} className="check">
-                  <input
+                  <input className="input"
                     type="checkbox"
                     checked={desk.sheet.showRole.includes(r)}
                     onChange={(e) => { setSheet({ showRole: e.target.checked ? [...desk.sheet.showRole, r] : desk.sheet.showRole.filter((x) => x !== r) }, 'roles'); done(); }}
@@ -287,11 +296,11 @@ export function ExportView(props: { open: boolean; onClose: () => void }) {
             <div className="ex-grid2">
               <label className="field">
                 <span>Song starts at</span>
-                <input value={desk.sheet.startTc} aria-invalid={!tcOk} onChange={(e) => setSheet({ startTc: e.target.value }, 'tc')} onBlur={done} placeholder="01:00:00:00" />
+                <input className="input" value={desk.sheet.startTc} aria-invalid={!tcOk} onChange={(e) => setSheet({ startTc: e.target.value }, 'tc')} onBlur={done} placeholder="01:00:00:00" />
               </label>
               <label className="field">
                 <span>Frame rate</span>
-                <select value={desk.sheet.fps} onChange={(e) => { setSheet({ fps: Number(e.target.value) as 24 | 25 | 30 }, 'fps'); done(); }}>
+                <select className="input" value={desk.sheet.fps} onChange={(e) => { setSheet({ fps: Number(e.target.value) as 24 | 25 | 30 }, 'fps'); done(); }}>
                   <option value={24}>24 fps</option>
                   <option value={25}>25 fps</option>
                   <option value={30}>30 fps</option>

@@ -37,10 +37,11 @@ export const KIND_COLORS: Record<MarkerKind, string> = {
   hit: '#ff4fa3',
   change: '#ffd166',
   cue: '#3fb8ff',
+  fx: '#b78cff',
   idea: '#3ddc97',
 };
 
-export const KIND_NAMES: Record<MarkerKind, string> = { hit: 'Hit', change: 'Look change', cue: 'Cue', idea: 'Idea' };
+export const KIND_NAMES: Record<MarkerKind, string> = { hit: 'Hit', change: 'Look change', cue: 'Cue', fx: 'Effect span', idea: 'Idea' };
 
 export function titleFromFile(name: string): string {
   return name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim() || 'Untitled song';
@@ -106,6 +107,7 @@ export function mergeView(doc: ProjectDoc, v: Project): ProjectDoc {
     ...(v.analysis ? { analysis: v.analysis } : {}),
     sections: v.sections,
     markers: v.markers,
+    ...(v.feel !== undefined ? { feel: v.feel } : {}),
     ...(v.notes !== undefined ? { notes: v.notes } : {}),
   };
   const has = doc.songs.some((s) => s.id === v.songId);

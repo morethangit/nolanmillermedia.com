@@ -165,6 +165,29 @@ export function drawMarkers(
     ctx.fillStyle = c;
     ctx.fillRect(x - 0.5, through.y, 1, through.h);
     ctx.globalAlpha = 1;
+    if (m.kind === 'fx' && m.duration) {
+      // An effect span: a bar across the row from start to end, with its label inside.
+      const x1 = Math.round(timeToX(view, end)) + 0.5;
+      const y0 = band.y + 3;
+      const h = band.h - 6;
+      ctx.globalAlpha = 0.28;
+      ctx.fillRect(x, y0, x1 - x, h);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = c;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x, y0, x1 - x, h);
+      ctx.fillRect(x - 1, y0, 3, h);
+      ctx.fillRect(x1 - 2, y0 + 3, 3, h - 6); // grip at the end
+      ctx.globalAlpha = 0.25;
+      ctx.fillRect(x1 - 0.5, through.y, 1, through.h);
+      ctx.globalAlpha = 1;
+      const text = fit(ctx, m.label || '', x1 - x - 10);
+      if (text) {
+        ctx.fillStyle = css('--text');
+        ctx.fillText(text, Math.max(x, 0) + 6, y0 + h / 2);
+      }
+      continue;
+    }
     if (m.duration) {
       const x1 = timeToX(view, end);
       ctx.globalAlpha = 0.35;

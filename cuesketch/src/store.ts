@@ -63,6 +63,8 @@ type State = {
   saving: boolean;
   /** Marker layer that Mark / M adds to; null = the general row. */
   activeLayer: string | null;
+  /** An effect span started with Mark while playing, waiting for the second Mark to end it. */
+  openSpan: string | null;
   /** Palettes saved across projects (Dexie meta 'paletteLibrary'). */
   paletteLibrary: Palette[];
 };
@@ -161,6 +163,8 @@ export const useStore = create<State & Actions>()((set, get) => {
   engine.on((e) => {
     set({ playing: engine.playing });
     if (e === 'play') set({ following: true });
+    // Pausing ends an open effect span where it stopped.
+    if ((e === 'pause' || e === 'ended') && useStore.getState().openSpan) useStore.getState().mark(engine.time);
   });
 
   let currentBuffer: AudioBuffer | null = null;
@@ -362,6 +366,7 @@ export const useStore = create<State & Actions>()((set, get) => {
     recentFiles: [],
     saving: false,
     activeLayer: null,
+    openSpan: null,
     snap: ((localStorage.getItem(SNAP_KEY) as SnapMode | null) ?? 'beat'),
 
     setActiveLayer(id) {
@@ -904,7 +909,29 @@ export const useStore = create<State & Actions>()((set, get) => {
       // Compensate for how late the tap lands after the sound, in song time.
       if (engine.playing) t -= (get().latencyMs / 1000) * engine.rate;
       const layer = p.layers.find((l) => l.id === get().activeLayer);
-      const r = addMarker(p, t, kind ?? layer?.kind ?? 'hit', duration());
+      const k = kind ?? layer?.kind ?? 'hit';
+      // The second Mark ends an open effect span.
+      const open = get().openSpan;
+      const span = open ? p.markers.find((m) => m.id === open) : undefined;
+      if (span) {
+        get().edit((q) => updateMarker(q, span.id, { duration: Math.max(0.1, t - span.time) }));
+        set({ openSpan: null, ...(engine.playing ? {} : { selected: { kind: 'marker', id: span.id } }) });
+        return;
+      }
+      if (k === 'fx') {
+        // Playing: start a span; the next Mark (or pausing) ends it. Paused: drop a one-bar span to adjust.
+        const bar = p.analysis?.bpm ? (60 / p.analysis.bpm) * beatsPerBar(p.timeSignature) : 2;
+        const r = addMarker(p, t, 'fx', duration());
+        const len = engine.playing ? 0.1 : Math.min(bar, Math.max(0.1, duration() - t));
+        get().edit(() => {
+          const q = updateMarker(r.project, r.id, { duration: len, ...(layer ? { layerId: layer.id } : {}) });
+          return layer ? updateLayer(q, layer.id, { hidden: false }) : q;
+        });
+        if (engine.playing) set({ openSpan: r.id });
+        else set({ selected: { kind: 'marker', id: r.id } });
+        return;
+      }
+      const r = addMarker(p, t, k, duration());
       get().edit(() => (layer ? updateLayer(updateMarker(r.project, r.id, { layerId: layer.id }), layer.id, { hidden: false }) : r.project));
       // While playing, don't steal focus from tapping; when paused, select it for editing.
       if (!engine.playing) set({ selected: { kind: 'marker', id: r.id } });

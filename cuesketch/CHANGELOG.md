@@ -1,6 +1,52 @@
 # Changelog
 
+## Phase 6 — ready for review (brought forward, redesigned)
+
+You asked to cut the stage preview, put that effort into documents for programming, and add effect spans and a
+looks section. Phase 6 now does that; stems (Phase 5) come next.
+
+### Export sheets (toolbar → Export, or ⌘P / Ctrl+P)
+
+- **Markers on the desk**: for each marker type and each layer, choose what it is on the desk: a cue in the main
+  list, an executor (number, action, fade, description), an operator call, a note only, or left out. Layers use
+  their type's settings until you change them. The main list has an executor, first cue, step and default fade;
+  a section can have its own fade (inspector).
+- **Cues from the plan**: sections are cues 1, 2, 3…; look changes become point cues (2.1); a linked repeat says
+  “Same look as cue 2 (Chorus 1)”.
+- **Pages**, each optional: Overview (intensity graph, look strip), Looks, Cue sheet, Executors, Palette cards; a
+  set-list cover when printing the whole project. Live preview as you change settings.
+- **Cue sheet columns**: pick and reorder (Cue, Time, Until, Timecode, Bar, Section, Event, Type, Exec, Action, Fade,
+  Description, Palette, Intensity, Themes, Notes, tick box), with presets: Programming, Operator / busking,
+  Timecode. Rows for executors, operator calls and notes can be switched off.
+- **Out**: Print / PDF (A4 or Letter, landscape or portrait, always black on white), CSV, Copy table (paste into a
+  spreadsheet), Audacity labels, MIDI (a marker per cue and a note per executor, at the song's tempo). Timecode at
+  24/25/30 fps from a start time, each song on its own hour if you like.
+- Settings are saved with the project and shared by all its songs. Desk edits undo like any other edit.
+
+### Looks: overall feel and colours per section
+
+- **Overall feel** field for each song (Song panel), printed at the top of the Looks page with a summary worked
+  out from the plan (where it starts, peaks and ends, the most used themes, how many palettes).
+- The Looks page lists each section's intensity, feel (moods, motion, theme descriptions), and its stage colours
+  by role (back wash, front wash, beams/accent, audience) with hex values: what the stage preview showed, as a
+  table. Look changes inside a section and linked repeats are noted.
+- Under the intensity graph, the current section's role colours and themes follow playback.
+
+### Effect spans (new marker type)
+
+- A fifth marker type, **Effect span**, for running effects (phasers, chases, held strobes): drawn as a bar from
+  start to end. On a layer set to Effect span, Mark says **Start**: press it (or M) while playing to start, again to
+  end (pausing ends it too). Paused, it drops a one-bar span. Drag the bar to move it and its end to resize.
+- Spans default to an executor with On / Off, fill the **Until** column on the cue sheet, show start–end on the
+  executor sheet, and are held notes in the MIDI file.
+
+### Removed
+
+- The stage preview. The intensity graph (side panel) and the Looks page replace it.
+
 ## Plan changes
+
+- Phase 6 redesigned as programming sheets and brought forward before stems (Phase 5). The stage preview is cut.
 
 - Added Phase 7, **UI rehaul**, at your request. In-browser stem separation moves to Phase 8 (still optional).
 

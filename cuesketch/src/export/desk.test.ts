@@ -5,7 +5,7 @@ import type { DeskSettings, Marker, Project } from '../model/types';
 
 let n = 0;
 const addMarker = (p: Project, m: Omit<Marker, 'id'>) => ({ project: { ...p, markers: [...p.markers, { id: `m${++n}`, ...m }] } });
-import { buildRows, deskOf, execEntries, fmtTc, parseTc, songOffset, toAudacityLabels, toCsv, toTsv, visibleRows } from './desk';
+import { buildRows, deskOf, feelSummary, sectionLooks, execEntries, fmtTc, parseTc, songOffset, toAudacityLabels, toCsv, toTsv, visibleRows } from './desk';
 
 const asset = { sha256: 'x', name: 'a.wav', mime: 'audio/wav', durationSec: 60, sampleRate: 44100, bytes: 1 };
 
@@ -70,11 +70,27 @@ describe('programming sheet rows', () => {
     p = addMarker(p, { time: 50, kind: 'cue', label: '=SUM(A1), "now"' }).project;
     const d = deskOf(p);
     const csv = toCsv([{ p, index: 0 }], d);
-    expect(csv.split('\r\n')[0]).toBe('Cue,Time,Bar,Section,Event,Exec,Action,Fade,Palette,Int.,Description,Notes');
+    expect(csv.split('\r\n')[0]).toBe('Cue,Time,Until,Bar,Section,Event,Exec,Action,Fade,Palette,Int.,Description,Notes');
     expect(csv).toContain('"=SUM(A1), ""now"""');
     const tsv = toTsv([{ p, index: 0 }], d).split('\n');
-    expect(tsv[0]!.split('\t')).toHaveLength(12);
+    expect(tsv[0]!.split('\t')).toHaveLength(13);
     const labels = toAudacityLabels(p, d).trim().split('\n');
     expect(labels[0]).toMatch(/^0\.000000\t0\.000000\tQ1 · Intro/);
+  });
+
+  it('looks: stage colours by role, feel, and a summary of the arc', () => {
+    let p = song();
+    p = {
+      ...p,
+      palettes: [{ id: 'w', name: 'Warm', source: 'manual', colors: [{ hex: '#ff8800', role: 'back' }, { hex: '#ffeecc', role: 'front' }, { hex: '#ffffff', role: 'audience' }] }],
+      themes: [{ id: 't1', name: 'Huge', tags: ['mood'] }, { id: 't2', name: 'Pulse', tags: ['motion'], motion: 'pulse' }],
+      sections: p.sections.map((s, i) => ({ ...s, paletteId: i === 1 ? 'w' : undefined, intensity: [30, 90, 60][i]!, themeIds: i === 1 ? ['t1', 't2'] : [] })),
+    };
+    const looks = sectionLooks(p, deskOf(p));
+    expect(looks[1]!.colors).toEqual({ back: '#ff8800', front: '#ffeecc', accent: '#ff8800', audience: '#ffffff' });
+    expect([looks[1]!.moods, looks[1]!.motion]).toEqual([['Huge'], 'Pulse']);
+    expect(looks[0]!.colors).toEqual({});
+    expect(looks[1]!.changes.map((c) => c.label)).toEqual(['Drop to blue']);
+    expect(feelSummary(p, deskOf(p))).toMatch(/^Starts at 30% \(Intro\), peaks at 90% in .+, ends at 60%\. Mostly huge, pulse\. 1 palette across 3 sections\.$/);
   });
 });

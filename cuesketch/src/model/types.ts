@@ -55,7 +55,8 @@ export type Section = {
   fade?: number; // seconds, for the cue sheet; the main list's default when unset
 };
 
-export const MARKER_KINDS = ['hit', 'change', 'cue', 'idea'] as const;
+// 'fx' is a span (start + duration) for running effects: phasers, chases, strobes held for a stretch.
+export const MARKER_KINDS = ['hit', 'change', 'cue', 'fx', 'idea'] as const;
 export type MarkerKind = (typeof MARKER_KINDS)[number];
 
 export type Marker = {
@@ -92,9 +93,9 @@ export type MarkerLayer = {
 export type DeskRole = 'main' | 'exec' | 'call' | 'note' | 'omit';
 export type DeskMap = { role: DeskRole; exec?: string; action?: string; fade?: number; description?: string };
 export type ColumnId =
-  | 'cue' | 'time' | 'tc' | 'bar' | 'section' | 'event' | 'type' | 'exec' | 'action' | 'fade'
+  | 'cue' | 'time' | 'end' | 'tc' | 'bar' | 'section' | 'event' | 'type' | 'exec' | 'action' | 'fade'
   | 'desc' | 'palette' | 'intensity' | 'themes' | 'notes' | 'check';
-export type PartId = 'overview' | 'cues' | 'execs' | 'palettes';
+export type PartId = 'overview' | 'looks' | 'cues' | 'execs' | 'palettes';
 export type DeskSettings = {
   console: string; // shown on the sheets only, e.g. "grandMA3"
   main: { exec: string; name: string; start: number; step: number; fade: number };
@@ -139,6 +140,7 @@ export type SongDoc = {
   analysis?: Analysis;
   sections: Section[];
   markers: Marker[];
+  feel?: string; // the song's overall feel, in words, for the looks sheet
   notes?: string;
 };
 

@@ -1,8 +1,8 @@
 // The programming sheets: how a song's plan becomes rows a programmer or operator can work from.
 import { barBeat, beatsPerBar } from '../model/grid';
-import { effectiveLook, rootOf } from '../model/ops';
+import { effectiveLook, roleColor, rootOf } from '../model/ops';
 import { KIND_NAMES, sectionNames } from '../model/project';
-import type { ColumnId, DeskMap, DeskRole, DeskSettings, Marker, MarkerKind, Palette, Project} from '../model/types';
+import type { ColumnId, PaletteRole, Theme, DeskMap, DeskRole, DeskSettings, Marker, MarkerKind, Palette, Project} from '../model/types';
 
 export const ROLE_NAMES: Record<DeskRole, string> = {
   main: 'Cue in the main list',
@@ -18,6 +18,7 @@ export const ACTIONS = ['Go', 'Flash', 'Temp', 'Toggle', 'On', 'Off', 'Go+ (step
 export const COLUMNS: Record<ColumnId, { label: string; hint: string }> = {
   cue: { label: 'Cue', hint: 'Cue number in the main list' },
   time: { label: 'Time', hint: 'Song time, m:ss.s' },
+  end: { label: 'Until', hint: 'Where an effect span ends (timecode if Time is off and Timecode is on)' },
   tc: { label: 'Timecode', hint: 'HH:MM:SS:FF from the start timecode' },
   bar: { label: 'Bar', hint: 'Bar.beat from the beat grid' },
   section: { label: 'Section', hint: 'The section it falls in' },
@@ -35,15 +36,16 @@ export const COLUMNS: Record<ColumnId, { label: string; hint: string }> = {
 };
 
 export const PRESETS: { id: string; name: string; hint: string; columns: ColumnId[] }[] = [
-  { id: 'program', name: 'Programming', hint: 'Everything needed to build the cues', columns: ['cue', 'time', 'bar', 'section', 'event', 'exec', 'action', 'fade', 'palette', 'intensity', 'desc', 'notes', 'check'] },
-  { id: 'operate', name: 'Operator / busking', hint: 'What to press and when', columns: ['time', 'bar', 'section', 'event', 'exec', 'action', 'desc', 'check'] },
-  { id: 'timecode', name: 'Timecode', hint: 'For building a timecode show', columns: ['tc', 'cue', 'exec', 'action', 'event', 'fade'] },
+  { id: 'program', name: 'Programming', hint: 'Everything needed to build the cues', columns: ['cue', 'time', 'end', 'bar', 'section', 'event', 'exec', 'action', 'fade', 'palette', 'intensity', 'desc', 'notes', 'check'] },
+  { id: 'operate', name: 'Operator / busking', hint: 'What to press and when', columns: ['time', 'end', 'bar', 'section', 'event', 'exec', 'action', 'desc', 'check'] },
+  { id: 'timecode', name: 'Timecode', hint: 'For building a timecode show', columns: ['tc', 'end', 'cue', 'exec', 'action', 'event', 'fade'] },
 ];
 
 export const DEFAULT_MAPS: Record<`kind:${MarkerKind}`, DeskMap> = {
   'kind:change': { role: 'main' },
   'kind:hit': { role: 'exec', exec: '', action: 'Flash', description: '' },
   'kind:cue': { role: 'call' },
+  'kind:fx': { role: 'exec', exec: '', action: 'On / Off', description: '' },
   'kind:idea': { role: 'note' },
 };
 
@@ -54,7 +56,7 @@ export function defaultDesk(): DeskSettings {
     maps: { ...DEFAULT_MAPS },
     sheet: {
       columns: [...PRESETS[0]!.columns],
-      parts: ['overview', 'cues', 'execs', 'palettes'],
+      parts: ['overview', 'looks', 'cues', 'execs', 'palettes'],
       paper: 'a4',
       landscape: true,
       fps: 30,
@@ -233,10 +235,11 @@ export function paletteText(pal?: Palette): string {
 }
 
 /** Plain-text value of a cell, for CSV, copying and labels. */
-export function cellText(col: ColumnId, r: Row, p: Project, offset: number, fps: number): string {
+export function cellText(col: ColumnId, r: Row, p: Project, offset: number, fps: number, cols?: ColumnId[]): string {
   switch (col) {
     case 'cue': return r.cue;
     case 'time': return fmtTime(r.t);
+    case 'end': return r.end === undefined || r.source === 'section' ? '' : cols?.includes('tc') && !cols.includes('time') ? fmtTc(offset + r.end, fps) : fmtTime(r.end);
     case 'tc': return fmtTc(offset + r.t, fps);
     case 'bar': return barText(p, r.t);
     case 'section': return r.section;
@@ -265,7 +268,7 @@ export function toCsv(songs: { p: Project; index: number }[], desk: DeskSettings
   for (const { p, index } of songs) {
     const off = songOffset(desk, index);
     for (const r of visibleRows(buildRows(p, desk), desk))
-      lines.push([...(many ? [p.title] : []), ...cols.map((c) => cellText(c, r, p, off, desk.sheet.fps))].map(csvCell).join(','));
+      lines.push([...(many ? [p.title] : []), ...cols.map((c) => cellText(c, r, p, off, desk.sheet.fps, cols))].map(csvCell).join(','));
   }
   return lines.join('\r\n') + '\r\n';
 }
@@ -309,7 +312,7 @@ export function toAudacityLabels(p: Project, desk: DeskSettings): string {
 }
 
 /** The executor sheet: one entry per executor (and the main list), with what it does and when it fires. */
-export type ExecEntry = { key: string; role: DeskRole; exec: string; name: string; action: string; fade: number | null; desc: string; color: string; times: number[] };
+export type ExecEntry = { key: string; role: DeskRole; exec: string; name: string; action: string; fade: number | null; desc: string; color: string; times: number[]; ends: (number | undefined)[] };
 
 export function execEntries(p: Project, desk: DeskSettings): ExecEntry[] {
   const rows = buildRows(p, desk);
@@ -325,6 +328,7 @@ export function execEntries(p: Project, desk: DeskSettings): ExecEntry[] {
     desc: `Main cue list: ${mainRows.length} cue${mainRows.length === 1 ? '' : 's'} (${mainRows.filter((r) => r.source === 'section').length} sections)`,
     color: '',
     times: mainRows.map((r) => r.t),
+    ends: [],
   });
   for (const m of [...p.markers].sort((a, b) => a.time - b.time)) {
     const map = mapFor(desk, p, m);
@@ -341,8 +345,10 @@ export function execEntries(p: Project, desk: DeskSettings): ExecEntry[] {
       desc: map.description ?? '',
       color: layer?.color ?? '',
       times: [],
+      ends: [],
     };
     e.times.push(m.time);
+    e.ends.push(m.duration && m.kind === 'fx' ? m.time + m.duration : undefined);
     out.set(key, e);
   }
   return [...out.values()];
@@ -361,4 +367,87 @@ export function palettesUsed(p: Project): Palette[] {
   ].sort((a, b) => a.t - b.t);
   events.forEach((e) => add(e.id));
   return [...seen.values()];
+}
+
+// ---- Looks: each section's feel and stage colours, worked out as the stage preview did ----------------------
+
+export const STAGE_ROLES: { role: PaletteRole; name: string }[] = [
+  { role: 'back', name: 'Back wash' },
+  { role: 'front', name: 'Front wash' },
+  { role: 'accent', name: 'Beams / accent' },
+  { role: 'audience', name: 'Audience' },
+];
+
+export type SectionLook = {
+  id: string;
+  cue: string;
+  name: string;
+  start: number;
+  end: number;
+  intensity: number;
+  palette?: Palette;
+  colors: Partial<Record<PaletteRole, string>>; // by stage role; audience only if the palette has one
+  moods: string[];
+  motion: string;
+  themeNotes: string[]; // the themes' descriptions
+  changes: { t: number; label: string; palette?: Palette }[]; // look changes inside the section
+  linkedTo?: string;
+  note: string;
+};
+
+/** Each section's look: stage colours by role, feel (moods, motion, intensity) and the look changes inside it. */
+export function sectionLooks(p: Project, desk: DeskSettings): SectionLook[] {
+  const names = sectionNames(p.sections);
+  const rows = buildRows(p, desk);
+  const cue = new Map(rows.filter((r) => r.source === 'section').map((r) => [r.id, r.cue]));
+  return p.sections.map((s) => {
+    const look = effectiveLook(p.sections, s);
+    const pal = p.palettes.find((x) => x.id === look.paletteId);
+    const themes = look.themeIds.map((id) => p.themes.find((t) => t.id === id)).filter((x): x is Theme => !!x);
+    const colors: Partial<Record<PaletteRole, string>> = {};
+    for (const { role } of STAGE_ROLES) {
+      const c = roleColor(pal, role);
+      if (c) colors[role] = c;
+    }
+    const root = s.linkedTo ? rootOf(p.sections, s.id) : null;
+    return {
+      id: s.id,
+      cue: cue.get(s.id) ?? '',
+      name: names.get(s.id) ?? '',
+      start: s.start,
+      end: s.end,
+      intensity: look.intensity,
+      ...(pal ? { palette: pal } : {}),
+      colors,
+      moods: themes.filter((t) => !t.motion).map((t) => t.name),
+      motion: themes.find((t) => t.motion)?.name ?? '',
+      themeNotes: themes.map((t) => t.description).filter((x): x is string => !!x),
+      changes: p.markers
+        .filter((m) => m.kind === 'change' && m.time >= s.start && m.time < s.end)
+        .sort((a, b) => a.time - b.time)
+        .map((m) => ({ t: m.time, label: m.label, ...(m.paletteId ? { palette: p.palettes.find((x) => x.id === m.paletteId) } : {}) })) as SectionLook['changes'],
+      ...(root && root.id !== s.id ? { linkedTo: names.get(root.id) ?? '' } : {}),
+      note: s.note ?? '',
+    };
+  });
+}
+
+/** A sentence or two on the song's arc, from the plan: where it starts, peaks and ends, and the most used feel. */
+export function feelSummary(p: Project, desk: DeskSettings): string {
+  const looks = sectionLooks(p, desk);
+  if (!looks.length) return '';
+  const first = looks[0]!;
+  const last = looks.at(-1)!;
+  const peak = looks.reduce((a, b) => (b.intensity > a.intensity ? b : a));
+  const low = looks.reduce((a, b) => (b.intensity < a.intensity ? b : a));
+  const count = (xs: string[]) => [...xs.reduce((m, x) => m.set(x, (m.get(x) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]).map(([x]) => x);
+  const moods = count(looks.flatMap((l) => l.moods)).slice(0, 3);
+  const motion = count(looks.map((l) => l.motion).filter(Boolean)).slice(0, 2);
+  const pals = new Set(looks.map((l) => l.palette?.id).filter(Boolean)).size;
+  const parts = [
+    `Starts at ${first.intensity}% (${first.name}), peaks at ${peak.intensity}% in ${peak.name}${low.intensity < first.intensity ? `, drops to ${low.intensity}% in ${low.name}` : ''}, ends at ${last.intensity}%.`,
+    moods.length || motion.length ? `Mostly ${[...moods, ...motion].join(', ').toLowerCase()}.` : '',
+    pals ? `${pals} palette${pals === 1 ? '' : 's'} across ${looks.length} sections.` : 'No palettes yet.',
+  ];
+  return parts.filter(Boolean).join(' ');
 }

@@ -375,6 +375,17 @@ function SongPanel({ project, onBackup, onTapTempo }: { project: Project; onBack
         />
       </label>
       <label className="field">
+        <span className="label">Overall feel</span>
+        <textarea
+          className="input"
+          rows={2}
+          value={project.feel ?? ''}
+          placeholder="e.g. Starts intimate and warm, opens up to huge white beams in the last chorus"
+          onChange={(e) => edit((p) => ({ ...p, feel: e.target.value || undefined }), 'feel')}
+          onBlur={st.endGesture}
+        />
+      </label>
+      <label className="field">
         <span className="label">Notes</span>
         <textarea
           className="input"
