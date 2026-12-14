@@ -1,5 +1,72 @@
 # Changelog
 
+## Phases 5, 8 and 7 — ready for review (done together, at your request)
+
+### Stems (Phase 5)
+
+- **Add stems** from the new **Stems** button (top bar; on a phone, the first button under the timeline), or drop
+  several files at once: names like “Drums”, “Bass”, “Vox”, “BGV”, “Keys”, “Gtr”, “Click” are recognised, and you
+  can change any stem's type. Stems that don't match the song's length (more than 50 ms) or sample rate get a
+  warning.
+- **Start from stems**: with no full mix, “Start from stems…” on the start page (or dropping a set of stems) makes
+  one song whose waveform and analysis come from the stems added together. The title comes from the names the
+  files share.
+- **Mixer**: mute, solo and level per stem and for the full mix. With stems the full mix starts muted (the stems
+  already add up to it). **Listen for** presets: Hits (drums alone), Vocal entries, Groove (drums and bass), No
+  vocals. Mixer settings are saved with the song but aren't undo steps.
+- **Stem lanes** under the waveform, in each stem's colour, dimmed when you can't hear it. Switch them off in the
+  mixer.
+- **Suggest hits**: from a stem's onsets (found when it's added), with a “fewer, stronger ↔ more” slider and an
+  option to use only the A–B selection. The hits go on a layer named after the stem (“Drums hits”) and skip any
+  already marked. One undo removes them.
+- **Two ways to play**: decoded in memory (sample-accurate, the default on computers) or streamed from disk (little
+  memory, re-synced whenever a stem drifts more than 30 ms; the default on iPhone and iPad and for very long sets).
+  Change it under This device → Stem playback.
+- A full backup includes the stems. A stem missing from this device is left out of the backup, not an error.
+- “Where do stems come from?” help in the mixer: multitrack services you already use, separation apps, or the
+  in-app separation below.
+
+### In-browser stem separation (Phase 8)
+
+- **Separate this song** (in the Stems sheet) splits the full mix into drums, bass, vocals and other with Demucs v4,
+  on this device. Your audio is never sent anywhere.
+- It needs a **one-time 181 MB model download**, only when you ask for it, with progress and cancel. The model is
+  checked against its fingerprint and kept on the device; “Delete model” removes it.
+- It runs in the background with progress, time left and cancel, on the graphics card (WebGPU) where available and
+  on the processor otherwise. On a test machine's processor (3 threads) it ran at roughly the song's own speed; a graphics card is
+  much faster.
+- Warnings before you start on iPhone/iPad (often runs out of memory), low-memory devices, songs over 10 minutes,
+  and no WebGPU.
+- “Separate again” replaces the stems it made before; stems you added yourself stay.
+
+### UI rehaul (Phase 7, first pass)
+
+- **One icon set** in place of text symbols (⏮ ▶ ↶…), which iPhones sometimes drew as emoji.
+- **Top bar** holds the song tools: Stems, Palettes, Export. Labels hide on narrower screens; on a phone the tools
+  move under the timeline.
+- **Toolbar** is one row of joined groups: history, view (zoom, fit, follow), loop (A, B, Loop), snap and speed, and
+  a **?** for help. It no longer wraps onto two rows at 1280 px. On a phone it scrolls sideways.
+- **Shortcuts and help** sheet (press **?**): the five steps of planning a song and every shortcut. The long hint
+  line under the toolbar is now one short line.
+- **First run**: the start page shows the three steps (Import, Sketch, Program). A **Getting started** checklist in
+  the Song panel ticks itself off as you go (analyse, split, mark, palette), and hides for good when closed.
+- An empty look strip says what it's for. Focus rings show clearly for keyboard use, controls are 40 px with a mouse
+  and 44 px on touch, and motion is reduced when the system asks for it.
+- This pass came from my own review rather than a list of your pain points, so expect a round of tweaks once you've
+  used it.
+
+### Deviations
+
+- **Dependencies**: `onnxruntime-web` (the separation runtime, about 29 MB of WebAssembly) and `demucs-web` (31 KB).
+  The runtime counts under the plan's stem-separation exemption from the 500 KB rule. It's self-hosted under `/ort/`
+  and loaded only when you separate a song; the service worker keeps it after first use, so separation then works
+  offline. Nothing is added to the normal app download.
+- Stems that don't line up are warned about but not padded or trimmed: playback lines up their starts anyway.
+- Separation keeps the finished stems in memory as 16-bit audio (about 170 MB for a 4-minute song) and saves them when
+  done, rather than writing each to disk as it completes.
+- The model is downloaded from Hugging Face, where it is published; that is the one network request separation
+  makes.
+
 ## Phase 6 — ready for review (brought forward, redesigned)
 
 You asked to cut the stage preview, put that effort into documents for programming, and add effect spans and a

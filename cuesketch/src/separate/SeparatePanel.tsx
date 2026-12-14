@@ -94,7 +94,9 @@ export function SeparatePanel() {
   useEffect(() => {
     void refresh();
   }, []);
-  if (!project?.audio.mix) return null;
+  // Nothing to separate without a real mix (a mix made from stems is already separated).
+  if (!project?.audio.mix || project.audio.mixFromStems) return null;
+  const haveStems = project.audio.stems.length > 0;
   const duration = project.audio.mix.durationSec;
   const hasSeparated = project.audio.stems.some((s) => s.source === 'in-app');
   const device = checkDevice(duration);
@@ -175,8 +177,9 @@ export function SeparatePanel() {
       ) : (
         <>
           <p className="muted small">
-            No stems? CueSketch can split the song into drums, bass, vocals and other right here, on this device. It needs a
-            one-time {formatBytes(MODEL.bytes)} model download and works best on a computer.
+            {haveStems ? 'Want drums, bass, vocals and other from the full mix too?' : 'No stems?'} CueSketch can split the song
+            into drums, bass, vocals and other right here, on this device. It needs a one-time {formatBytes(MODEL.bytes)} model
+            download and works best on a computer.
           </p>
           <button className="btn" disabled={model === 'unknown'} onClick={() => useSeparation.setState({ confirmDownload: true })}>
             Set up separation…

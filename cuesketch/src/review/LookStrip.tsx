@@ -47,6 +47,9 @@ export function LookStrip() {
     <div className="look-strip" aria-label="Look strip: the whole song's palettes">
       <canvas ref={base} />
       <canvas ref={top} className="top" data-testid="look-strip" onPointerDown={seek} onPointerMove={seek} />
+      {!project.sections.some((x) => x.paletteId) && !project.markers.some((m) => m.paletteId) && (
+        <span className="strip-hint">Looks: give a section a palette and the song's colours show here</span>
+      )}
     </div>
   );
 }

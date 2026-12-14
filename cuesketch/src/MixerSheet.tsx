@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { LISTEN_PRESETS, STEM_COLORS, STEM_KINDS, STEM_NAMES, mixerGains, pickOnsets } from './audio/stems';
 import type { Stem, StemKind } from './model/types';
 import { Sheet } from './Sheet';
+import { Icon } from './icons';
 import { SeparatePanel } from './separate/SeparatePanel';
 import { AUDIO_ACCEPT, useStore } from './store';
 
@@ -82,7 +83,7 @@ export function MixerSheet(props: { open: boolean; onClose: () => void }) {
                   extra={
                     <>
                       <select
-                        className="input kind"
+                        className="input kind small"
                         value={s.kind}
                         aria-label={`${s.label} kind`}
                         onChange={(e) => {
@@ -100,13 +101,14 @@ export function MixerSheet(props: { open: boolean; onClose: () => void }) {
                         Suggest hits
                       </button>
                       <button
-                        className="btn small ghost"
+                        className="btn small ghost icon-btn remove"
                         aria-label={`Remove ${s.label}`}
+                        title="Remove this stem"
                         onClick={() => {
                           if (confirm(`Remove the “${s.label}” stem from this song? (Undo brings it back.)`)) st.removeStem(s.id);
                         }}
                       >
-                        ✕
+                        <Icon name="close" size={16} />
                       </button>
                     </>
                   }

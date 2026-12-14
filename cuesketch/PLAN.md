@@ -270,7 +270,7 @@ Nine phases, each ending in a demo on desktop and an installed iPhone; backup ex
    - Done when: BPM is within ±1 (or an offered half/double alternative) on a 10-song test set that includes two slow worship ballads and one 6/8 song.
 4. **Palettes, themes, review views.** Palette library and builder, image extraction, themes, intensity lane, look strip, intensity graph (replaced the stage preview).
    - Done when: a full song can be planned end to end and the look strip and intensity graph follow playback.
-5. **Stems.** Multi-file stem import, mixer, media backend for iPhone, per-stem energy and suggested hits.
+5. **Stems.** Multi-file stem import, mixer, media backend for iPhone, per-stem energy and suggested hits. *(Built Dec 14 2026, with Phases 7 and 8; see CHANGELOG.)*
    - Done when: 5 stems stay in sync within 20 ms over a full song on desktop and within 40 ms on iPhone, without the app being killed for memory.
 6. **Programming sheets and booth exports** (redesigned Dec 14 2026 and brought forward ahead of Phase 5 at the owner's request).
    - **Desk map**, saved with the project and shared by its songs: the console; the main cue list (executor, first cue, step, default fade); and for each marker type and each marker layer a role (cue in the main list, executor, operator call, note only, or leave out), executor number, action (Go, Flash, Temp, Toggle, On/Off…), fade and a description of what it does. Layers inherit their type's settings until changed.
@@ -280,8 +280,9 @@ Nine phases, each ending in a demo on desktop and an installed iPhone; backup ex
    - Not done: grandMA-native show files (no public import format to target safely); timecode at 29.97 drop-frame.
    - Done when: a programmer can build a song's cues and executors from the printed sheets without opening CueSketch, and the Audacity label file and MIDI file open in Audacity and a DAW with markers at the right times.
 7. **UI rehaul** (added at the owner's request, Dec 13 2026). A full design pass now that every main feature exists: a consistent visual system (type scale, spacing, colour, icons), a clearer layout for the timeline, inspector, sheets and top bar on desktop, tablet and phone, fewer and better-grouped controls, keyboard and screen-reader access, and first-run guidance. The owner's specific pain points get collected at the start of the phase and drive it; no change to the data model or project files.
+   - First pass built Dec 14 2026 from the agent's own review (icons, top-bar song tools, one-row toolbar, shortcuts sheet, first-run steps and checklist); the owner's pain points drive the next pass.
    - Done when: the owner signs off on the new look on desktop and an installed iPhone; planning a full song takes fewer taps than before on the same test song; every earlier phase's tests still pass.
-8. **In-browser stem separation (optional).** Opt-in model download, WebGPU worker, chunked processing, OPFS caching.
+8. **In-browser stem separation (optional).** Opt-in model download, WebGPU worker, chunked processing, OPFS caching. *(Built Dec 14 2026: `onnxruntime-web` self-hosted and lazy-loaded under the separation exemption; WASM fallback; finished stems are held in memory as 16-bit and saved at the end rather than per chunk.)*
    - Done when: a 4-minute song separates on a recent Mac in a few minutes with the UI still responsive, and the feature is hidden or warned on unsupported devices.
 
 ## Risks and open questions
