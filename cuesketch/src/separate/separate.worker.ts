@@ -14,12 +14,27 @@ export type SeparateMessage =
 const { SAMPLE_RATE, TRAINING_SAMPLES: L, MODEL_SPEC_BINS, MODEL_SPEC_FRAMES, SEGMENT_OVERLAP, TRACKS } = CONSTANTS;
 const post = (m: SeparateMessage) => (self as unknown as Worker).postMessage(m);
 
+/**
+ * Where to load ONNX Runtime from: the free jsDelivr CDN (pinned to the exact version, so the files never change), or
+ * this site's own copy if the CDN can't be reached. Either way the service worker keeps it after the first time.
+ */
+async function ortBase(): Promise<string> {
+  const local = `${self.location.origin}/ort/`;
+  try {
+    const r = await fetch(`${__ORT_CDN__}ort-wasm-simd-threaded.asyncify.mjs`, { mode: 'cors', signal: AbortSignal.timeout(8000) });
+    return r.ok ? __ORT_CDN__ : local;
+  } catch {
+    return local;
+  }
+}
+
 self.onmessage = async (e: MessageEvent<SeparateRequest>) => {
   try {
     const { model, left, right, gpu, threads } = e.data;
-    const ort = (await import(/* @vite-ignore */ `${self.location.origin}/ort/ort.webgpu.min.mjs`)) as typeof Ort;
+    const base = await ortBase();
+    const ort = (await import(/* @vite-ignore */ `${base}ort.webgpu.min.mjs`)) as typeof Ort;
     ort.env.wasm.numThreads = threads;
-    ort.env.wasm.wasmPaths = `${self.location.origin}/ort/`;
+    ort.env.wasm.wasmPaths = base;
     let session: Ort.InferenceSession;
     let backend: 'webgpu' | 'wasm' = 'wasm';
     // WebGPU when there is a usable adapter, else the processor. Asking for a GPU that isn't there makes ONNX Runtime's

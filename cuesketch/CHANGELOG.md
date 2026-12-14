@@ -1,5 +1,13 @@
 # Changelog
 
+## Separation runtime from a free CDN
+
+- The stem-separation engine (ONNX Runtime, 6.4 MB compressed) now downloads from the free jsDelivr CDN, pinned to
+  the exact version CueSketch was built and tested with, instead of from the site's own host. The site now serves
+  only the ~200 KB app. If the CDN can't be reached, the app quietly uses its own copy, as before. Either way the
+  service worker keeps it after the first separation. Only these program files come from the CDN; no audio or
+  project data is ever sent anywhere.
+
 ## UI pass 2 — your notes from the first review
 
 - **Stem lanes** are taller (30 px) and you can tap anywhere on one to turn that stem on or off. A muted stem's label

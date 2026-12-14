@@ -11,6 +11,7 @@ import type { Plugin } from 'vite';
 // worker caches them the first time they're used.
 const ORT_FILES = ['ort.webgpu.min.mjs', 'ort-wasm-simd-threaded.asyncify.mjs', 'ort-wasm-simd-threaded.asyncify.wasm'];
 const ortDir = resolve(import.meta.dirname, 'node_modules/onnxruntime-web/dist');
+const ortVersion = (JSON.parse(readFileSync(resolve(import.meta.dirname, 'node_modules/onnxruntime-web/package.json'), 'utf8')) as { version: string }).version;
 function ortRuntime(): Plugin {
   return {
     name: 'cuesketch-ort',
@@ -38,7 +39,11 @@ const isolation = {
 };
 
 export default defineConfig({
-  define: { __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? 'dev') },
+  define: {
+    __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? 'dev'),
+    // The exact ONNX Runtime build, fetched from the free jsDelivr CDN (with the copy under /ort/ as a fallback).
+    __ORT_CDN__: JSON.stringify(`https://cdn.jsdelivr.net/npm/onnxruntime-web@${ortVersion}/dist/`),
+  },
   test: { include: ['src/**/*.test.ts'] },
   server: { headers: isolation },
   preview: { headers: isolation },
@@ -76,6 +81,11 @@ export default defineConfig({
             urlPattern: ({ url }) => url.pathname.startsWith('/ort/'),
             handler: 'CacheFirst',
             options: { cacheName: 'ort-runtime', expiration: { maxEntries: 8 } },
+          },
+          {
+            urlPattern: ({ url }) => url.origin === 'https://cdn.jsdelivr.net' && url.pathname.startsWith('/npm/onnxruntime-web@'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'ort-cdn', expiration: { maxEntries: 8 }, cacheableResponse: { statuses: [200] } },
           },
         ],
       },
