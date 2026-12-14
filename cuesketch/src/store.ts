@@ -73,6 +73,10 @@ type State = {
   activeLayer: string | null;
   /** An effect span started with Mark while playing, waiting for the second Mark to end it. */
   openSpan: string | null;
+  /** The marker just made with Mark: typing a letter next starts its label. */
+  lastMarked: string | null;
+  /** Marker whose Label box the inspector should focus (set by typing after a mark). */
+  labelFocus: string | null;
   /** Palettes saved across projects (Dexie meta 'paletteLibrary'). */
   paletteLibrary: Palette[];
   /** Stems being read or added: what's happening, for a progress line. */
@@ -155,6 +159,10 @@ type Actions = {
   /** Drop a marker now. `at` is the engine time captured at the tap; latency compensation is applied here. */
   mark(at?: number, kind?: MarkerKind): void;
   jumpMarker(dir: 1 | -1): void;
+  /** Type into the label of the marker just made: selects it and focuses its Label box. */
+  typeLabel(text: string): boolean;
+  /** Stop sending typing to the last marker (any other action). */
+  forgetMarked(): void;
   loopRange(start: number, end: number): void;
   /** Add stem files to the open song (or start a song from them, with a mix made from the stems). */
   addStems(files: File[], source?: Stem['source']): Promise<void>;
@@ -619,6 +627,8 @@ export const useStore = create<State & Actions>()((set, get) => {
     autoFileState: {},
     activeLayer: null,
     openSpan: null,
+    lastMarked: null,
+    labelFocus: null,
     snap: ((localStorage.getItem(SNAP_KEY) as SnapMode | null) ?? 'beat'),
 
     setActiveLayer(id) {
@@ -1221,7 +1231,7 @@ export const useStore = create<State & Actions>()((set, get) => {
       const prev = past.at(-1);
       if (!prev || !project) return;
       coalesceKey = null;
-      set({ project: prev, doc: mergeView(get().doc!, prev), past: past.slice(0, -1), future: [project, ...future], selected: keepSel(prev, get().selected) });
+      set({ lastMarked: null, project: prev, doc: mergeView(get().doc!, prev), past: past.slice(0, -1), future: [project, ...future], selected: keepSel(prev, get().selected) });
       scheduleSave();
       afterAudioChange(project, prev);
     },
@@ -1231,13 +1241,14 @@ export const useStore = create<State & Actions>()((set, get) => {
       const next = future[0];
       if (!next || !project) return;
       coalesceKey = null;
-      set({ project: next, doc: mergeView(get().doc!, next), past: [...past, project], future: future.slice(1), selected: keepSel(next, get().selected) });
+      set({ lastMarked: null, project: next, doc: mergeView(get().doc!, next), past: [...past, project], future: future.slice(1), selected: keepSel(next, get().selected) });
       scheduleSave();
       afterAudioChange(project, next);
     },
 
     select(sel) {
-      set({ selected: sel });
+      const lm = get().lastMarked;
+      set({ selected: sel, ...(lm && (sel?.kind !== 'marker' || sel.id !== lm) ? { lastMarked: null } : {}) });
     },
 
     splitAtPlayhead() {
@@ -1262,7 +1273,7 @@ export const useStore = create<State & Actions>()((set, get) => {
       const span = open ? p.markers.find((m) => m.id === open) : undefined;
       if (span) {
         get().edit((q) => updateMarker(q, span.id, { duration: Math.max(0.1, t - span.time) }));
-        set({ openSpan: null, ...(engine.playing ? {} : { selected: { kind: 'marker', id: span.id } }) });
+        set({ openSpan: null, lastMarked: span.id, ...(engine.playing ? {} : { selected: { kind: 'marker', id: span.id } }) });
         return;
       }
       if (k === 'fx') {
@@ -1274,14 +1285,30 @@ export const useStore = create<State & Actions>()((set, get) => {
           const q = updateMarker(r.project, r.id, { duration: len, ...(layer ? { layerId: layer.id } : {}) });
           return layer ? updateLayer(q, layer.id, { hidden: false }) : q;
         });
-        if (engine.playing) set({ openSpan: r.id });
-        else set({ selected: { kind: 'marker', id: r.id } });
+        if (engine.playing) set({ openSpan: r.id, lastMarked: r.id });
+        else set({ selected: { kind: 'marker', id: r.id }, lastMarked: r.id });
         return;
       }
       const r = addMarker(p, t, k, duration());
       get().edit(() => (layer ? updateLayer(updateMarker(r.project, r.id, { layerId: layer.id }), layer.id, { hidden: false }) : r.project));
       // While playing, don't steal focus from tapping; when paused, select it for editing.
-      if (!engine.playing) set({ selected: { kind: 'marker', id: r.id } });
+      set({ lastMarked: r.id, ...(engine.playing ? {} : { selected: { kind: 'marker', id: r.id } }) });
+    },
+
+    typeLabel(text) {
+      const { project: p, lastMarked: id } = get();
+      const m = id ? p?.markers.find((x) => x.id === id) : undefined;
+      if (!m) {
+        if (id) set({ lastMarked: null });
+        return false;
+      }
+      get().edit((q) => updateMarker(q, m.id, { label: m.label + text }), `label${m.id}`);
+      set({ selected: { kind: 'marker', id: m.id }, labelFocus: m.id, lastMarked: null });
+      return true;
+    },
+
+    forgetMarked() {
+      if (get().lastMarked) set({ lastMarked: null });
     },
 
     jumpMarker(dir) {

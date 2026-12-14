@@ -1,7 +1,7 @@
 import { IntensityPanel } from './review/IntensityGraph';
 import { GettingStarted } from './GettingStarted';
 import { Icon } from './icons';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { formatTime } from './audio/clock';
 import { copyToRepeats, effectiveLook, linkSection, lookRegionAt, looksOf, mergeWithNext, repeatsOf, rootOf, sectionAt, setLabel, setLook, updateMarker, updateSection } from './model/ops';
 import { ACTIONS, ROLE_NAMES, ROLE_SHORT, deskOf, mapFor } from './export/desk';
@@ -345,6 +345,16 @@ function MarkerPanel({ project, m, onPalettes }: { project: Project; m: Marker; 
   const sec = sectionAt(project.sections, m.time);
   const repeats = sec ? repeatsOf(project, sec) : [];
   const secNames = sectionNames(project.sections);
+  const labelRef = useRef<HTMLInputElement>(null);
+  const labelFocus = useStore((x) => x.labelFocus);
+  useEffect(() => {
+    const el = labelRef.current;
+    if (labelFocus !== m.id || !el) return;
+    useStore.setState({ labelFocus: null });
+    el.focus({ preventScroll: true });
+    el.setSelectionRange(el.value.length, el.value.length);
+    el.scrollIntoView({ block: 'nearest' });
+  }, [labelFocus, m.id]);
   return (
     <div className="panel">
       <Head title={m.label || layer?.name || KIND_NAMES[m.kind]} sub={`${formatTime(m.time, 2)}${sec ? ` · ${secNames.get(sec.id)}` : ''}`} color={color} />
@@ -399,8 +409,17 @@ function MarkerPanel({ project, m, onPalettes }: { project: Project; m: Marker; 
       <label className="field">
         <span className="label">Label</span>
         <input
+          ref={labelRef}
           className="input"
           value={m.label}
+          onKeyDown={(e) => {
+            // Enter or Esc hands the keys back to the timeline (Space plays, M marks).
+            if (e.key === 'Enter' || e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              e.currentTarget.blur();
+            }
+          }}
           placeholder="e.g. Snare hit, Blinders, Key change"
           onChange={(e) => edit((p) => updateMarker(p, m.id, { label: e.target.value }), `label${m.id}`)}
           onBlur={st.endGesture}

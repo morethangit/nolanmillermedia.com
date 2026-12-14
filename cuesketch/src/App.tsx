@@ -190,6 +190,14 @@ export function App() {
         return;
       }
       if (mod || e.altKey || !s.song) return;
+      // Typing a letter right after marking labels that marker (M still marks; it's the tap key).
+      if (s.lastMarked && e.key.length === 1 && /\p{L}/u.test(e.key) && e.key.toLowerCase() !== 'm' && !e.repeat) {
+        if (s.typeLabel(e.key)) {
+          e.preventDefault();
+          return;
+        }
+      }
+      if (e.key !== ' ' && e.key.toLowerCase() !== 'm' && e.key !== 'Shift') s.forgetMarked();
       const keys: Record<string, () => void> = {
         ' ': () => void s.togglePlay(),
         l: s.toggleLoop,

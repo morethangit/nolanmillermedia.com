@@ -3,6 +3,7 @@ import { Sheet } from './Sheet';
 const KEYS: [string, string][] = [
   ['Space', 'Play / pause'],
   ['M', 'Mark (on the active layer); on an effect layer, start and end a span'],
+  ['Type after M', 'Label the marker you just made; Enter or Esc to get back to marking'],
   ['S', 'Split the section at the playhead'],
   ['P', 'Split the palette lane at the playhead'],
   ['[  ]', 'Previous / next marker'],

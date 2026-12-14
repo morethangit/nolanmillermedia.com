@@ -230,3 +230,37 @@ test('phone: edit a section from the inspector below the timeline', async ({ bro
   expect((await proj(page)).markers).toHaveLength(1);
   await ctx.close();
 });
+
+test('typing right after marking writes that marker’s label', async ({ page }) => {
+  await start(page);
+  const label = page.getByRole('complementary', { name: 'Inspector' }).getByRole('textbox', { name: 'Label' });
+  // Paused: mark, type, Enter hands the keys back so M marks again.
+  await page.keyboard.press('m');
+  await page.keyboard.type('Blinders on');
+  await expect(label).toBeFocused();
+  await expect(label).toHaveValue('Blinders on');
+  await page.keyboard.press('Enter');
+  await expect(label).not.toBeFocused();
+  await page.keyboard.press('m');
+  await expect.poll(async () => (await proj(page)).markers.length).toBe(2);
+  expect((await proj(page)).markers.map((m: { label: string }) => m.label).sort()).toEqual(['', 'Blinders on']);
+
+  // Playing: the marker isn't selected, but typing still labels it, and one Undo removes the label.
+  await page.keyboard.press(' ');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('m');
+  await page.keyboard.type('Drop');
+  await expect(label).toHaveValue('Drop');
+  await page.keyboard.press('Escape');
+  await expect(label).not.toBeFocused();
+  await page.keyboard.press(' ');
+  const labels = async () => (await proj(page)).markers.map((m: { label: string }) => m.label).sort();
+  expect(await labels()).toEqual(['', 'Blinders on', 'Drop']);
+
+  // Any other action in between and typing no longer goes to that marker.
+  await page.keyboard.press('m');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('x');
+  await expect(label).not.toBeFocused();
+  expect(await labels()).toEqual(['', '', 'Blinders on', 'Drop']);
+});

@@ -1,5 +1,12 @@
 # Changelog
 
+## Type a label right after marking
+
+- Start typing straight after you mark and the letters go into that marker's Label box: it opens in the inspector
+  with the cursor in Label. Works while playing too. Press Enter or Esc to hand the keys back, so Space plays and M
+  marks again. M itself always marks (it's the tap key), so a label can't start with M this way; click into Label for
+  that. Doing anything else first (a skip, a click, another shortcut) and letters are shortcuts again.
+
 ## Report a bug
 
 - A **Report a bug** button sits in the top bar (bug icon; icon-only on phones). It opens a short form: what kind
