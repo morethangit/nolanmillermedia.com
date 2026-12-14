@@ -1,16 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="b1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff4fa3" stop-opacity=".95"/><stop offset="1" stop-color="#ff4fa3" stop-opacity="0"/></linearGradient>
-    <linearGradient id="b2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd166" stop-opacity=".95"/><stop offset="1" stop-color="#ffd166" stop-opacity="0"/></linearGradient>
-    <linearGradient id="b3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3fb8ff" stop-opacity=".95"/><stop offset="1" stop-color="#3fb8ff" stop-opacity="0"/></linearGradient>
-  </defs>
+  <!-- CueSketch: a song's sections on a timeline, the intensity line building across them, and a cue at the peak. -->
   <rect width="512" height="512" fill="#0d0f14"/>
-  <path d="M176 112 L96 360 L208 360 Z" fill="url(#b1)"/>
-  <path d="M256 112 L200 360 L312 360 Z" fill="url(#b2)"/>
-  <path d="M336 112 L304 360 L416 360 Z" fill="url(#b3)"/>
-  <circle cx="176" cy="112" r="18" fill="#ff4fa3"/>
-  <circle cx="256" cy="112" r="18" fill="#ffd166"/>
-  <circle cx="336" cy="112" r="18" fill="#3fb8ff"/>
-  <path d="M96 392 h16 v-12 h16 v36 h16 v-56 h16 v72 h16 v-48 h16 v28 h16 v-40 h16 v64 h16 v-80 h16 v52 h16 v-24 h16 v40 h16 v-60 h16 v32 h16 v-16 h16 v20 h16 v-8 h16"
-        fill="none" stroke="#e8eaf0" stroke-width="10" stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="88" y="336" width="104" height="72" rx="16" fill="#4f7cff"/>
+  <rect x="204" y="336" width="104" height="72" rx="16" fill="#2bb39a"/>
+  <rect x="320" y="336" width="104" height="72" rx="16" fill="#ff4f6d"/>
+  <path d="M104 284 L256 236 L392 140" fill="none" stroke="#e8eaf0" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="392" cy="140" r="42" fill="#ffd166"/>
 </svg>

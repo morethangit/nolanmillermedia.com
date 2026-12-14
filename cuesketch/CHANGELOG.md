@@ -1,5 +1,11 @@
 # Changelog
 
+## New icon
+
+- Simpler icon that shows what CueSketch is now: a song's sections on a timeline (blue, teal, pink), the intensity
+  line building across them, and a cue at the peak (the app's yellow accent). Replaces the three-beams-and-waveform
+  icon, which was busy at small sizes.
+
 ## Projects manager
 
 The Projects button (the CueSketch name, top left) now opens a full-screen manager for every project on this device:
