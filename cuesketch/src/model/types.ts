@@ -52,6 +52,7 @@ export type Section = {
   note?: string;
   accepted: boolean; // false = an automatic suggestion not yet confirmed
   group?: string; // analysis grouping of repeats ("A", "B"…), for suggestions
+  fade?: number; // seconds, for the cue sheet; the main list's default when unset
 };
 
 export const MARKER_KINDS = ['hit', 'change', 'cue', 'idea'] as const;
@@ -82,6 +83,33 @@ export type MarkerLayer = {
   color: string;
   kind: MarkerKind; // kind given to marks made on this layer
   hidden?: boolean;
+};
+
+/**
+ * How the plan maps onto the lighting desk, for the programming sheets. Shared by every song in a project (one rig).
+ * Keys of `maps`: "kind:hit" | "kind:change" | "kind:cue" | "kind:idea" | "layer:<layer id>".
+ */
+export type DeskRole = 'main' | 'exec' | 'call' | 'note' | 'omit';
+export type DeskMap = { role: DeskRole; exec?: string; action?: string; fade?: number; description?: string };
+export type ColumnId =
+  | 'cue' | 'time' | 'tc' | 'bar' | 'section' | 'event' | 'type' | 'exec' | 'action' | 'fade'
+  | 'desc' | 'palette' | 'intensity' | 'themes' | 'notes' | 'check';
+export type PartId = 'overview' | 'cues' | 'execs' | 'palettes';
+export type DeskSettings = {
+  console: string; // shown on the sheets only, e.g. "grandMA3"
+  main: { exec: string; name: string; start: number; step: number; fade: number };
+  maps: Record<string, DeskMap>;
+  sheet: {
+    columns: ColumnId[];
+    parts: PartId[];
+    paper: 'a4' | 'letter';
+    landscape: boolean;
+    fps: 24 | 25 | 30;
+    startTc: string; // "01:00:00:00"
+    hourPerSong: boolean; // song n starts at startTc + (n-1) hours
+    songs: 'current' | 'all';
+    showRole: DeskRole[]; // which roles get rows in the cue sheet
+  };
 };
 
 export type PaletteRole = 'primary' | 'accent' | 'back' | 'front' | 'audience';
@@ -129,6 +157,7 @@ export type ProjectDoc = {
   palettes: Palette[];
   themes: Theme[];
   layers: MarkerLayer[];
+  desk?: DeskSettings;
   notes?: string;
 };
 
@@ -146,5 +175,6 @@ export type Project = Omit<SongDoc, 'id' | 'notes'> & {
   palettes: Palette[];
   themes: Theme[];
   layers: MarkerLayer[];
+  desk?: DeskSettings;
   notes?: string; // the song's notes
 };

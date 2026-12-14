@@ -136,6 +136,22 @@ function SectionPanel({ project, s, onPalettes }: { project: Project; s: Section
         />
       </label>
       <label className="field">
+        <span className="label">
+          Cue fade (s) <span className="muted small">· for the cue sheet; empty uses the default</span>
+        </span>
+        <input
+          className="input"
+          type="number"
+          min={0}
+          step={0.1}
+          inputMode="decimal"
+          value={s.fade ?? ''}
+          placeholder="Default"
+          onChange={(e) => edit((p) => updateSection(p, s.id, { fade: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)) }), `fade${s.id}`)}
+          onBlur={st.endGesture}
+        />
+      </label>
+      <label className="field">
         <span className="label">Notes</span>
         <textarea
           className="input"

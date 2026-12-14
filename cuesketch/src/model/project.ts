@@ -90,6 +90,7 @@ export function viewOf(doc: ProjectDoc, songId = doc.currentSongId): Project {
     palettes: doc.palettes,
     themes: doc.themes,
     layers: doc.layers,
+    ...(doc.desk ? { desk: doc.desk } : {}),
   };
 }
 
@@ -117,6 +118,7 @@ export function mergeView(doc: ProjectDoc, v: Project): ProjectDoc {
     palettes: v.palettes,
     themes: v.themes,
     layers: v.layers,
+    ...(v.desk ? { desk: v.desk } : {}),
   };
 }
 

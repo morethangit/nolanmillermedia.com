@@ -1,3 +1,4 @@
+import { ExportView } from './export/ExportView';
 import { useEffect, useRef, useState } from 'react';
 import { engine } from './audio/AudioEngine';
 import { formatTime } from './audio/clock';
@@ -19,7 +20,7 @@ import { Timeline } from './timeline/Timeline';
 import { Toolbar } from './Toolbar';
 
 const STAGE_TEXT = { reading: 'Opening', decoding: 'Decoding audio', waveform: 'Drawing waveform', saving: 'Saving' } as const;
-type SheetName = 'install' | 'device' | 'library' | 'backup' | 'calibrate' | 'tap' | 'palettes' | 'layers' | 'songs' | null;
+type SheetName = 'install' | 'device' | 'library' | 'backup' | 'calibrate' | 'tap' | 'palettes' | 'layers' | 'songs' | 'export' | null;
 
 export function App() {
   const d = useDevice();
@@ -64,6 +65,13 @@ export function App() {
   // ⌘S / Ctrl+S saves (even while typing in a field); ⇧⌘S is Save as.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // ⌘P / Ctrl+P opens the export sheets (print from there) instead of printing the editor.
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p' && !e.altKey && !e.shiftKey) {
+        if (!useStore.getState().project || document.querySelector('dialog[open]')) return;
+        e.preventDefault();
+        setSheet('export');
+        return;
+      }
       if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 's' || e.altKey) return;
       e.preventDefault();
       if (!useStore.getState().doc || document.querySelector('dialog[open]')) return;
@@ -262,6 +270,7 @@ export function App() {
                   setPaletteEdit(null);
                   setSheet('palettes');
                 }}
+                onExport={() => setSheet('export')}
               />
               <p className="muted small meta">
                 {formatTime(song.asset.durationSec, 0)} · {(song.asset.sampleRate / 1000).toFixed(1)} kHz ·{' '}
@@ -428,6 +437,7 @@ export function App() {
 
       <InstallSheet open={sheet === 'install'} onClose={close} />
       <DeviceSheet open={sheet === 'device'} onClose={close} onCalibrate={() => setSheet('calibrate')} />
+      <ExportView open={sheet === 'export'} onClose={close} />
       <Library open={sheet === 'library'} onClose={close} onBackup={(id) => openBackup(id)} onSave={(how) => void doSave(how).then((r) => r === 'saved' && close())} />
       <BackupSheet open={sheet === 'backup'} projectId={backupId} onClose={close} />
       <CalibrateSheet open={sheet === 'calibrate'} onClose={close} />

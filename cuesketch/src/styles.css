@@ -402,3 +402,103 @@ kbd { font: 10px ui-monospace, monospace; padding: 0 4px; border: 1px solid var(
 .ig-split { stroke: var(--line); stroke-width: 1; }
 .ig-playhead { stroke: var(--playhead); stroke-width: 2; }
 .ip-caption { margin: 6px 0 0; min-height: 1.4em; }
+
+/* Export sheets */
+.seg button[aria-checked='true'] { background: var(--accent); color: var(--accent-ink); }
+.export-view {
+  border: 0; padding: 0; margin: 0; width: 100vw; height: 100dvh; max-width: 100vw; max-height: 100dvh;
+  background: var(--bg); color: var(--text); display: none; flex-direction: column;
+}
+.export-view[open] { display: flex; }
+.export-view::backdrop { background: rgb(0 0 0 / .6); }
+.ex-head {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between;
+  padding: calc(8px + env(safe-area-inset-top)) 16px 8px; border-bottom: 1px solid var(--line); background: var(--panel);
+}
+.ex-head h2 { font-size: 18px; margin: 0; }
+.ex-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.ex-msg { margin: 0; padding: 6px 16px; background: var(--panel-2); font-size: 13px; }
+.ex-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 360px minmax(0, 1fr); }
+.ex-settings { overflow-y: auto; padding: 8px 16px 24px; border-right: 1px solid var(--line); background: var(--panel); display: grid; gap: 4px; align-content: start; }
+.ex-settings details { border-bottom: 1px solid var(--line); padding: 6px 0 12px; display: grid; gap: 10px; }
+.ex-settings details[open] { display: grid; }
+.ex-settings summary { cursor: pointer; font-weight: 600; padding: 6px 0; list-style-position: inside; }
+.ex-settings .seg { display: flex; }
+.ex-settings .seg button { flex: 1; }
+.check { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; font-size: 14px; }
+.check input { margin-top: 3px; }
+.check small { display: block; }
+.ex-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ex-grid3 { display: grid; grid-template-columns: 1fr 1fr 80px; gap: 8px; }
+.ex-settings input, .ex-settings select { min-width: 0; width: 100%; }
+.ex-map { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px 10px; margin: 0; display: grid; gap: 8px; }
+.ex-map legend { display: flex; align-items: center; gap: 6px; font-weight: 600; padding: 0 4px; }
+.ex-cols { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.ex-cols li { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.ex-cols li.off { opacity: .7; }
+.ex-move { display: flex; }
+.ex-move .btn { min-height: 32px; padding: 0 8px; }
+.ex-roles { display: flex; gap: 14px; flex-wrap: wrap; }
+p.error { color: var(--warn); margin: 0; }
+.ex-preview { overflow: auto; padding: 20px; background: var(--panel-2); }
+.paper { background: #fff; color: #111; margin: 0 auto; padding: 10mm; box-shadow: 0 2px 16px rgb(0 0 0 / .35); border-radius: 2px; }
+.paper.landscape { max-width: 297mm; }
+.paper.portrait { max-width: 210mm; }
+@media (max-width: 899px) {
+  .ex-body { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
+  .ex-settings { border-right: 0; overflow: visible; }
+  .ex-preview { overflow-x: auto; padding: 12px; }
+  .paper { padding: 4mm; }
+}
+
+/* The sheets themselves (preview and print): always black on white. */
+.sheet-doc { font: 10.5px/1.35 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #111; }
+.sheet-doc h1 { font-size: 18px; margin: 0; }
+.sheet-doc h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #555; margin: 14px 0 6px; }
+.sd-sub { margin: 2px 0 0; color: #555; }
+.sd-song + .sd-song, .sd-page + .sd-song { break-before: page; margin-top: 24px; border-top: 2px dashed #ccc; padding-top: 16px; }
+.sd-head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #111; padding-bottom: 6px; }
+.sd-table { width: 100%; border-collapse: collapse; }
+.sd-table th { text-align: left; font-weight: 600; font-size: 9.5px; text-transform: uppercase; letter-spacing: .04em; color: #444; border-bottom: 1.5px solid #111; padding: 4px 5px; }
+.sd-table td { border-bottom: 1px solid #ddd; padding: 4px 5px; vertical-align: top; }
+.sd-table tr { break-inside: avoid; }
+.sd-table thead { display: table-header-group; }
+.sd-cues tr.sd-sec td { background: #f2f2f2; font-weight: 600; border-top: 1.5px solid #999; }
+.sd-cues tr.sd-sec td:first-child { box-shadow: inset 4px 0 0 var(--c, transparent); }
+.sd-cues tr.sd-sec { border-left: 4px solid; }
+.sd-cues tr.sd-note td, .sd-cues tr.sd-call td { color: #444; font-style: italic; }
+.sd-cue, .sd-exec, .sd-time, .sd-tc, .sd-bar, .sd-fade { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; white-space: nowrap; }
+.sd-desc, .sd-notes { min-width: 12em; }
+.sd-role { color: #777; font-weight: 400; font-size: 9px; text-transform: uppercase; }
+.sd-dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; vertical-align: 0; }
+.sd-sw { display: inline-flex; margin-right: 4px; vertical-align: -1px; border: 1px solid #0003; }
+.sd-sw i { width: 9px; height: 10px; }
+.sd-sw.big i { width: 22px; height: 22px; }
+.sd-pal { white-space: nowrap; }
+.sd-check span { display: inline-block; width: 11px; height: 11px; border: 1.2px solid #333; border-radius: 2px; }
+.sd-graph { border: 1px solid #ccc; border-radius: 4px; overflow: hidden; }
+.sd-graph .int-graph { height: 110px; background: #fafafa; }
+.sheet-doc .ig-grid { stroke: #ddd; }
+.sheet-doc .ig-energy { fill: #9ad6b8; opacity: .55; }
+.sheet-doc .ig-line { stroke: #111; }
+.sheet-doc .ig-split { stroke: #bbb; }
+.sd-strip, .sd-labels { display: flex; }
+.sd-strip span { display: flex; flex-direction: column; height: 16px; border-left: 1px solid #fff; }
+.sd-strip i { flex: 1; }
+.sd-labels span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 2px 3px; font-size: 9px; border-left: 1px solid #ddd; }
+.sd-when { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 9.5px; }
+.sd-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.sd-card { border: 1px solid #ccc; border-radius: 6px; padding: 6px; break-inside: avoid; display: grid; gap: 5px; }
+.sd-chips { display: flex; gap: 3px; }
+.sd-chip { flex: 1; min-height: 44px; border-radius: 4px; padding: 4px; display: flex; flex-direction: column; justify-content: flex-end; font-family: ui-monospace, Menlo, monospace; font-size: 9px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.sd-chip small { font-family: -apple-system, sans-serif; font-size: 8px; opacity: .9; }
+.sd-empty { color: #666; }
+.sheet-doc * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+#print-root { display: none; }
+@media print {
+  html.printing body > *:not(#print-root) { display: none !important; }
+  html.printing #print-root { display: block; }
+  html.printing, html.printing body { background: #fff !important; height: auto !important; overflow: visible !important; }
+  html.printing .sd-song + .sd-song, html.printing .sd-page + .sd-song { border-top: 0; margin-top: 0; padding-top: 0; }
+}
